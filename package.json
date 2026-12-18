@@ -1,0 +1,62 @@
+{
+  "name": "whatsapp-trigger-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Low-latency, sender-verified WhatsApp incoming-message trigger engine",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/src/index.js",
+    "dev": "tsx src/index.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "npm run typecheck && npm test",
+    "desktop": "npm run build && electron dist/src/desktop/main.js",
+    "package:windows": "npm run build && electron-builder --win portable"
+  },
+  "dependencies": {
+    "baileys": "7.2.4",
+    "node-notifier": "12.1.0",
+    "pino": "9.6.0",
+    "qrcode": "1.5.4",
+    "qrcode-terminal": "0.12.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "@types/node-notifier": "8.0.5",
+    "@types/qrcode": "1.5.6",
+    "@types/qrcode-terminal": "0.12.2",
+    "electron": "39.8.10",
+    "electron-builder": "26.18.0",
+    "pngjs": "5.0.0",
+    "tsx": "4.21.0",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12"
+  },
+  "main": "dist/src/desktop/main.js",
+  "build": {
+    "appId": "local.whatsapp.trigger.engine",
+    "productName": "WhatsApp Trigger Engine",
+    "asar": true,
+    "files": [
+      "dist/**/*",
+      "src/desktop/preload.cjs",
+      "src/desktop/*.js",
+      "src/desktop/*.html",
+      "assets/trigger.png",
+      "config.json",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": "portable"
+    }
+  }
+}

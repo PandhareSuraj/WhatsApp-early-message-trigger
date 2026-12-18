@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>WhatsApp Trigger Engine</title>
+  <style>
+    :root { color-scheme: dark; font: 15px system-ui, sans-serif; background: #111827; color: #e5e7eb; }
+    body { margin: 0; padding: 24px; }
+    main { max-width: 560px; margin: auto; }
+    h1 { margin: 0 0 20px; font-size: 24px; }
+    .status, form { background: #1f2937; border: 1px solid #374151; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+    label { display: block; margin: 12px 0 5px; color: #cbd5e1; }
+    input, select { box-sizing: border-box; width: 100%; padding: 9px 10px; border-radius: 7px; border: 1px solid #4b5563; background: #111827; color: inherit; }
+    .buttons { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; margin-top: 18px; }
+    button { padding: 10px; border: 0; border-radius: 7px; background: #2563eb; color: white; cursor: pointer; }
+    button.secondary { background: #4b5563; }
+    dl { display: grid; grid-template-columns: 1fr 1fr; margin: 0; gap: 7px; }
+    dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+    #qr { display: none; width: 240px; height: 240px; margin: 16px auto 0; background: white; border: 8px solid white; border-radius: 8px; }
+    button:disabled { opacity: .5; cursor: default; }
+    #message { color: #6ee7b7; }
+    label { margin-top: 7px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>WhatsApp Trigger Engine</h1>
+  <section class="status">
+    <dl>
+      <dt>Connection</dt><dd id="connection">idle</dd>
+      <dt>Monitoring</dt><dd id="monitoring">no</dd>
+      <dt>Last detection</dt><dd id="lastDetection">—</dd>
+      <dt>Trigger count</dt><dd id="triggerCount">0</dd>
+      <dt>Detection to action</dt><dd id="latency">—</dd>
+      <dt>Message</dt><dd id="message">—</dd>
+    </dl>
+    <img id="qr" alt="WhatsApp linked-device QR code">
+  </section>
+  <form id="settings">
+    <label for="targetNumber">Target phone number</label>
+    <input id="targetNumber" placeholder="Country code and phone number" required>
+    <label for="detectionMode">Detection mode</label>
+    <select id="detectionMode"><option value="standard" selected>Standard</option><option value="experimental">Experimental (falls back unless verified)</option></select>
+    <label for="triggerType">Popup type</label>
+    <select id="triggerType"><option value="text">Text</option><option value="image">Image</option></select>
+    <label for="triggerText">Trigger text</label>
+    <input id="triggerText" value="MESSAGE DETECTED" required>
+    <label for="imagePath">Image path (PNG/WebP, ≤1024 bytes)</label>
+    <input id="imagePath" value="assets/trigger.png">
+    <label for="popupDurationMs">Popup duration (ms)</label>
+    <input id="popupDurationMs" type="number" min="100" max="60000" value="3000">
+    <div class="buttons">
+      <button type="submit">Start monitoring</button>
+      <button type="button" class="secondary" id="stop">Stop monitoring</button>
+      <button type="button" class="secondary" id="test">Test trigger</button>
+      <button type="button" class="secondary" id="export">Export report</button>
+    </div>
+  </form>
+</main>
+<script src="renderer.js"></script>
+</body>
+</html>

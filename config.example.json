@@ -1,0 +1,36 @@
+{
+  "whatsapp": {
+    "targetNumber": "12025550123",
+    "authDirectory": "auth",
+    "autoReconnect": true
+  },
+  "detection": {
+    "mode": "standard",
+    "ignoreOutgoing": true,
+    "ignoreHistory": true,
+    "preventDuplicates": true,
+    "duplicateTtlMs": 600000,
+    "duplicateMaxEntries": 10000,
+    "allowGroups": false,
+    "allowBroadcasts": false
+  },
+  "trigger": {
+    "type": "image",
+    "text": "MESSAGE DETECTED",
+    "imagePath": "assets/trigger.png",
+    "soundPath": "assets/trigger.wav",
+    "maxImageBytes": 1024,
+    "popupDurationMs": 3000
+  },
+  "performance": {
+    "enabled": true,
+    "exportCsv": true,
+    "logDirectory": "logs"
+  },
+  "reconnect": {
+    "initialDelayMs": 1000,
+    "maxDelayMs": 30000,
+    "multiplier": 2,
+    "jitterRatio": 0.2
+  }
+}
