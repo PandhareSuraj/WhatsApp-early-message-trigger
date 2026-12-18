@@ -1,6 +1,6 @@
 {
   "name": "whatsapp-trigger-engine",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "Low-latency, sender-verified WhatsApp incoming-message trigger engine",
@@ -16,7 +16,8 @@
     "test:watch": "vitest",
     "check": "npm run typecheck && npm test",
     "desktop": "npm run build && electron dist/src/desktop/main.js",
-    "package:windows": "npm run build && electron-builder --win portable"
+    "test:popup": "npm run build && electron scripts/check-popup.mjs",
+    "package:windows": "npm run build && node scripts/prepare-portable.mjs && electron-builder --win portable --x64"
   },
   "dependencies": {
     "baileys": "7.2.4",
@@ -44,19 +45,24 @@
     "productName": "WhatsApp Trigger Engine",
     "asar": true,
     "files": [
-      "dist/**/*",
+      "dist/src/**/*.js",
+      "dist/portable/config.json",
       "src/desktop/preload.cjs",
       "src/desktop/*.js",
       "src/desktop/*.html",
       "assets/trigger.png",
-      "config.json",
       "package.json"
     ],
     "directories": {
-      "output": "release"
+      "output": "release/portable"
     },
     "win": {
       "target": "portable"
+    },
+    "portable": {
+      "artifactName": "WhatsApp-Trigger-Portable.exe",
+      "requestExecutionLevel": "user",
+      "unpackDirName": true
     }
   }
 }

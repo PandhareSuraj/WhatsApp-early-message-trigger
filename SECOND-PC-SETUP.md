@@ -2,7 +2,33 @@
 
 The example settings watch incoming direct messages from one sender. Link the account that **receives** those messages. Sending from that same linked account will be ignored.
 
-## 1. Get the project
+## Use the single EXE on Windows 10/11 x64
+
+1. Transfer only **WhatsApp-Trigger-Portable.exe** to the new PC. A private build includes your
+   target number, so keep the file private. The app includes its runtime and alert image.
+2. Double-click the file and wait for the QR. The app unpacks into a temporary folder during
+   startup. No Node.js installation, command prompt or PowerShell window is needed.
+3. On the receiving phone, open WhatsApp. Go to **Linked devices → Link a device** and scan
+   the code on this PC. Keep the QR private.
+4. Wait for **Open** and **Monitoring = yes**. Click **Test trigger** for a local preview.
+   Send a fresh direct message from the selected sender to verify an actual detection.
+5. Leave the app open or minimized. Closing the window stops monitoring. Open the EXE again
+   to reconnect with the saved session.
+
+Under **Popup position**, choose the screen. Click its diagram or set X and Y in pixels
+from the left and top of the screen. Choose **Save & preview** to try the alert and remember
+the location. You can reposition it while monitoring. Choose **Center** then **Save & preview**
+to return to the middle of the usable screen.
+
+To change the sender or alert, click **Stop monitoring**, edit **Sender and popup settings**
+and click **Start monitoring**. The portable app saves these changes in this Windows user's
+application data. It creates its own linked session on each PC. If you retire a PC, unlink
+that device in WhatsApp. Never copy the session folder.
+
+An unsigned build can show an unknown-publisher warning. Verify the source of the file before
+running it. Use the source instructions below only if you are installing from a ZIP.
+
+## 1. Get the project for a source installation
 
 For a fresh setup, open the [GitHub repository](https://github.com/PandhareSuraj/WhatsApp-early-message-trigger) and choose **Code → Download ZIP**. The instructions below assume the default filename `WhatsApp-early-message-trigger-main.zip`.
 
@@ -58,7 +84,7 @@ npm.cmd run desktop
 
   Wait for each command to finish before typing the next one. Stop at the first error. The first install downloads the pinned packages and Electron. The [npm clean install command](https://docs.npmjs.com/cli/v11/commands/npm-ci/) uses the supplied lockfile. Keep the development dependencies because this project uses them for the desktop runtime, compiler and tests.
 
-The checks should report **51 tests passed**. The last command builds the project and opens the desktop panel. Leave PowerShell open while the panel runs. Opening `control.html` in a browser cannot start the monitor.
+All tests should pass. The last command builds the project and opens the desktop panel. Leave PowerShell open while the panel runs. Opening `control.html` in a browser cannot start the monitor.
 
 ## 4. Preview the image and link WhatsApp
 

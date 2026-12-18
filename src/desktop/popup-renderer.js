@@ -11,4 +11,6 @@ window.alertView.prepare(async payload => {
   text.hidden = Boolean(payload.imageDataUrl)
   // Allow the hidden window to paint before main accepts incoming triggers.
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  const content = payload.imageDataUrl ? image : text
+  if (!content.offsetWidth || !content.offsetHeight) throw new Error('No visible popup content')
 })

@@ -4,6 +4,14 @@ This Windows app uses TypeScript and WhiskeySockets/Baileys to trigger a local a
 a specific sender messages your linked WhatsApp account. The example configuration displays
 a 1,024-byte envelope image for three seconds. You can also print `MESSAGE DETECTED` in the terminal.
 
+## Run the portable Windows app
+
+If you have a personal build, copy **WhatsApp-Trigger-Portable.exe** to a Windows 10/11 x64
+PC and double-click it. On the receiving phone, open WhatsApp → **Linked devices → Link a
+device** and scan the QR. Monitoring starts automatically. Keep the window open or minimized.
+The EXE includes its own runtime, alert image and configured sender. Keep it private.
+See [second-PC setup](SECOND-PC-SETUP.md) for details.
+
 ## Status
 
 Implemented and automated-testable:
@@ -31,7 +39,7 @@ Still requires real-world validation:
 - Node.js 20 or newer (tested locally with Node.js 24.15.0)
 - an authorized WhatsApp account capable of linking a device
 
-## Install on Windows
+## Build from source on Windows
 
 Run these commands in PowerShell from a private, local folder with Git installed.
 
@@ -80,8 +88,24 @@ The window provides connection state, target number, standard/experimental selec
 image popup selection, start, stop, test, detection count, latest latency, and report export.
 The popup window is created once, kept hidden, and shown without focus when triggered.
 
-In the packaged application, the editable configuration and auth folder live under Electron's
-per-user application-data directory, not inside the read-only application archive.
+In the portable app, each Windows user has a private profile in the `portable` subfolder of
+Electron's user-data directory. To save a change, stop monitoring, edit the settings, then
+click **Start monitoring**. Each launch reuses the saved settings and linked session.
+
+### Position an alert
+
+Use **Popup position** while monitoring. Select a screen, click the small screen diagram
+or enter **X from left** and **Y from top**, then click **Save & preview**. The coordinates
+refer to the top-left corner of the popup, in physical pixels from that screen's top-left.
+The panel shows the detected resolution, Windows scaling, alert size and safe ranges.
+It avoids the taskbar. Fractional scaling can round a position to a nearby pixel.
+Choose **Center** and **Save & preview** to center it in the usable area.
+
+The position is kept in `trigger.popupPosition` with numeric `displayId`, `x` and `y` fields.
+Without a saved position, or if that screen is disconnected, the popup centers on the primary
+screen. Use **Stop monitoring → Sender and popup settings → Popup type → Image** to switch
+from text to the envelope, then **Start monitoring**. **Test trigger** uses the saved position.
+Previews leave the detection count unchanged.
 
 ## Configuration
 
@@ -90,8 +114,9 @@ but visibly falls back to `standard` until the version-locked internal hook pass
 parity testing. Image files must be PNG/WebP and no larger than 1024 bytes by default.
 
 Do not run two processes against one `auth/` directory. Do not share session files, QR codes,
-or detection logs. The Windows packaging command embeds `config.json`, so use example settings
-in a clean checkout for any build you intend to share.
+or detection logs. The Windows packaging command uses the sender from your local `config.json`
+and the standard image settings from `config.example.json`. The sender is readable inside the
+EXE. Distribute your personal build only to trusted recipients.
 
 ## Commands
 
@@ -101,7 +126,7 @@ in a clean checkout for any build you intend to share.
 - `npm test` — automated synthetic tests
 - `npm run check` — type-check and tests
 - `npm run desktop` — build and launch Electron
-- `npm run package:windows` — create a portable Windows artifact under `release/`
+- `npm run package:windows` — create `release/portable/WhatsApp-Trigger-Portable.exe` on Windows x64
 
 See [ARCHITECTURE.md](ARCHITECTURE.md), [PERFORMANCE.md](PERFORMANCE.md),
 [TESTING.md](TESTING.md), and [SECURITY.md](SECURITY.md).

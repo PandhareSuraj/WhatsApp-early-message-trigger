@@ -99,18 +99,23 @@ export class WhatsAppConnection extends EventEmitter {
 		return this.#socket
 	}
 
-	async start(): Promise<ManagedSocket> {
+	async start(beforeConnect?: (socket: ManagedSocket) => Promise<void>): Promise<ManagedSocket> {
 		if (this.#socket) return this.#socket
 
 		this.#stopping = false
 		this.#setStatus('connecting')
 		const authDirectory = resolveConfigPath(this.#baseDirectory, this.#config.whatsapp.authDirectory)
-		this.#auth = await this.#authLoader(authDirectory)
+		const auth = await this.#authLoader(authDirectory)
+		if (this.#stopping) throw new Error('Monitoring stopped during startup')
+		this.#auth = auth
 		const reconnect = createReconnectPolicy(this.#config.reconnect, this.#config.whatsapp.autoReconnect)
 		const socket = this.#socketFactory({ auth: this.#auth.state, autoConnect: false, reconnect })
 		this.#socket = socket
 		socket.ev.on('creds.update', this.#handleCredsUpdate)
 		socket.ev.on('connection.update', this.#handleConnectionUpdate)
+		// Baileys resolves connect() only after login. Attach the detector first.
+		if (beforeConnect) await beforeConnect(socket)
+		if (this.#stopping || this.#socket !== socket) throw new Error('Monitoring stopped during startup')
 		await socket.connect()
 		return socket
 	}

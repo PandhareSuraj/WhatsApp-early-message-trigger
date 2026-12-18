@@ -5,6 +5,22 @@ it was produced by a real run and retained with its measurement metadata.
 
 ## Unreleased
 
+### Windows app 0.3.0
+
+- Added monitor selection, a clickable placement diagram, pixel coordinates, and a live position preview.
+- Saved display and position settings with the local profile. Limited placement to the Windows work area.
+- Displayed the active popup type and duration. Checked the window before counting successful triggers.
+- Added an offline Electron check that drives synthetic messages through the detector and verifies the rendered image.
+
+### Portable Windows app 0.2.0
+
+- Added a single x64 EXE with automatic QR pairing and monitoring, a bundled image and per-user settings.
+- Limited the private build to the selected sender and sample configuration. Sessions and reports remain local.
+- Loaded the popup before starting the monitor and attached the detector before opening the socket.
+- Kept the preview and stop buttons available during pairing and added profile and cancellation tests.
+
+### Earlier changes
+
 - Added a shareable example configuration and kept the live target number in the local `config.json`.
 - Added the 1,024-byte image popup and second-PC setup guide.
 - Made standard detection the desktop default for the authorized integration test.

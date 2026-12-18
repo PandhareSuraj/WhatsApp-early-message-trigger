@@ -1,15 +1,15 @@
-import { access, copyFile, mkdir } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { WASocket } from 'baileys'
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, screen } from 'electron'
 import QRCode from 'qrcode'
-import { configSchema, loadConfig, normalizePhoneNumber, resolveConfigPath, type AppConfig } from '../config.js'
+import { configSchema, loadConfig, normalizePhoneNumber, popupPositionSchema, resolveConfigPath, type AppConfig } from '../config.js'
 import { WhatsAppTriggerEngine } from '../core/engine.js'
-import { readTriggerImage } from '../triggers/image.js'
+import { AlertPopup, displayOptions } from './alert-popup.js'
 import { PerformanceReporter } from '../performance/reporter.js'
 import { TriggerEngine } from '../triggers/trigger-engine.js'
 import { WhatsAppConnection } from '../whatsapp/connection.js'
+import { preparePortableProfile, savePortableSettings, saveSettingsFile } from './portable.js'
 
 interface DesktopSettings {
 	targetNumber: string
@@ -36,16 +36,24 @@ const developmentDirectory = resolve(sourceDirectory, '../../..')
 const applicationDirectory = app.isPackaged ? projectDirectory : developmentDirectory
 const preloadPath = join(applicationDirectory, 'src/desktop/preload.cjs')
 const htmlDirectory = join(applicationDirectory, 'src/desktop')
+const primary = !app.isPackaged || app.requestSingleInstanceLock()
+if (!primary) app.quit()
 
 let controlWindow: BrowserWindow | undefined
-let popupWindow: BrowserWindow | undefined
+let popup: AlertPopup
 let connection: WhatsAppConnection | undefined
 let engine: WhatsAppTriggerEngine | undefined
-let popupTimer: NodeJS.Timeout | undefined
 let config: AppConfig
 let baseDirectory: string
+let settingsPath: string
 const performance = new PerformanceReporter()
 let status: DesktopStatus = { connection: 'idle', monitoring: false, triggerCount: 0 }
+
+app.on('second-instance', () => {
+	if (controlWindow?.isMinimized()) controlWindow.restore()
+	controlWindow?.show()
+	controlWindow?.focus()
+})
 
 const sendStatus = (update: Partial<DesktopStatus>): void => {
 	status = { ...status, ...update }
@@ -53,29 +61,28 @@ const sendStatus = (update: Partial<DesktopStatus>): void => {
 }
 
 const createWindows = async (): Promise<void> => {
-	popupWindow = new BrowserWindow({
-		width: 420,
-		height: 180,
-		show: false,
-		frame: false,
-		alwaysOnTop: true,
-		focusable: false,
-		skipTaskbar: true,
-		resizable: false,
-		webPreferences: { backgroundThrottling: false, preload: preloadPath, contextIsolation: true, nodeIntegration: false, sandbox: true }
-	})
+	popup = new AlertPopup(baseDirectory, preloadPath)
+	const refreshDisplays = () => {
+		if (popup.window.isDestroyed() || !controlWindow || controlWindow.isDestroyed()) return
+		popup.position()
+		controlWindow.webContents.send('popup:displays', displayOptions())
+	}
+	screen.on('display-added', refreshDisplays)
+	screen.on('display-removed', refreshDisplays)
+	screen.on('display-metrics-changed', refreshDisplays)
 	controlWindow = new BrowserWindow({
-		width: 620,
-		height: 790,
-		show: true,
-		minWidth: 540,
-		minHeight: 620,
+		width: 608,
+		height: 764,
+		show: false,
+		autoHideMenuBar: true,
+		backgroundColor: '#0b141a',
+		minWidth: 460,
+		minHeight: 520,
 		webPreferences: { preload: preloadPath, contextIsolation: true, nodeIntegration: false, sandbox: true }
 	})
-	await Promise.all([
-		popupWindow.loadFile(join(htmlDirectory, 'popup.html')),
-		controlWindow.loadFile(join(htmlDirectory, 'control.html'))
-	])
+	// The control panel can request monitoring as soon as its script runs.
+	await popup.load(htmlDirectory)
+	await controlWindow.loadFile(join(htmlDirectory, 'control.html'))
 	controlWindow.show()
 	controlWindow.focus()
 	controlWindow.on('closed', () => {
@@ -84,7 +91,6 @@ const createWindows = async (): Promise<void> => {
 	})
 }
 
-let sequence = 0
 let busy = false
 
 function desktopSettings(): DesktopSettings {
@@ -111,79 +117,44 @@ function validateSettings(settings: DesktopSettings): AppConfig {
 	})
 }
 
-function hidePopup() {
-	clearTimeout(popupTimer)
-	if (popupWindow && !popupWindow.isDestroyed()) popupWindow.hide()
-}
-
-async function preparePopup(settings: AppConfig['trigger']) {
-	const popup = popupWindow
-	if (!popup || popup.isDestroyed()) throw new Error('Popup unavailable')
-	hidePopup()
-	let imageDataUrl: string | undefined
-	if (settings.type === 'image') {
-		const { image, mime } = await readTriggerImage(resolveConfigPath(baseDirectory, settings.imagePath), settings.maxImageBytes)
-		imageDataUrl = 'data:' + mime + ';base64,' + image.toString('base64')
-	}
-	popup.setSize(imageDataUrl ? 180 : 420, 180)
-	popup.center()
-	const id = ++sequence
-	await new Promise<void>((resolve, reject) => {
-		function finish(success: boolean) {
-			clearTimeout(timeout)
-			ipcMain.off('popup:prepared', prepared)
-			if (success) resolve()
-			else reject(new Error('The popup could not decode or prepare the selected image.'))
-		}
-		function prepared(event: Electron.IpcMainEvent, seq: number, ok: boolean) {
-			if (event.sender === popup?.webContents && seq === id) finish(ok)
-		}
-		const timeout = setTimeout(() => finish(false), 8000)
-		ipcMain.on('popup:prepared', prepared)
-		popup.webContents.send('popup:prepare', { sequence: id, imageDataUrl, text: settings.text })
-	})
-}
-
-function showPopup(duration: number) {
-	if (!popupWindow || popupWindow.isDestroyed()) throw new Error('Popup unavailable')
-	popupWindow.showInactive()
-	clearTimeout(popupTimer)
-	popupTimer = setTimeout(hidePopup, duration)
-}
-
 const stopMonitoring = async (): Promise<void> => {
 	const previous = connection
 	connection = undefined
 	await engine?.stop()
 	engine = undefined
 	await previous?.stop()
-	hidePopup()
+	popup.hide()
 	sendStatus({ monitoring: false, connection: 'stopped', qrDataUrl: undefined, message: undefined })
 }
 
 async function startMonitoring(runConfig: AppConfig) {
 	const selected = runConfig.trigger
-	await preparePopup(selected)
-	const trigger = new TriggerEngine({ name: selected.type, execute: () => showPopup(selected.popupDurationMs) }, {
+	await popup.prepare(selected)
+	if (app.isPackaged && JSON.stringify(runConfig) !== JSON.stringify(config)) {
+		await savePortableSettings(baseDirectory, runConfig)
+	}
+	config = runConfig
+	const trigger = new TriggerEngine({ name: selected.type, execute: () => popup.show(selected.popupDurationMs) }, {
 		onResult: (event, result) => {
 			if (config.performance.enabled) performance.record(event, result)
 			const latestLatencyMs = Number(result.startedAt - event.detectedAt) / 1_000_000
 			sendStatus({
 				lastDetection: new Date().toLocaleTimeString(),
-				triggerCount: status.triggerCount + 1,
+				triggerCount: status.triggerCount + (result.error ? 0 : 1),
 				latestLatencyMs,
-				message: result.error ? 'Popup failed' : 'Message detected · ' + selected.type + ' popup shown'
+				message: result.error ? 'Message detected but popup failed. Stop and restart monitoring.' : 'Message detected · ' + selected.type + ' popup shown'
 			})
 		}
 	})
-	engine = new WhatsAppTriggerEngine(runConfig, trigger)
+	const activeEngine = new WhatsAppTriggerEngine(runConfig, trigger)
+	engine = activeEngine
 	const owner = new WhatsAppConnection(runConfig, baseDirectory, {
 		showQr: value => {
-			void QRCode.toDataURL(value, { margin: 1, width: 240 }).then(
+			void QRCode.toDataURL(value, { margin: 3, width: 256 }).then(
 				qrDataUrl => {
-					if (connection === owner && owner.status === 'connecting') sendStatus({ qrDataUrl, message: 'Scan in WhatsApp Linked devices.' })
+					if (connection === owner && owner.status === 'connecting') sendStatus({ qrDataUrl, message: 'Scan to link this PC' })
 				},
-				() => sendStatus({ message: 'Unable to render QR code' })
+				() => { if (connection === owner) sendStatus({ message: 'Unable to render QR code' }) }
 			)
 		}
 	})
@@ -193,22 +164,27 @@ async function startMonitoring(runConfig: AppConfig) {
 		const ready = event.status === 'open'
 		sendStatus({
 			connection: event.status, monitoring: ready, qrDataUrl: undefined,
-			message: ready ? (runConfig.detection.mode === 'experimental' ? 'Using standard fallback' : 'Listening for incoming messages') : undefined
+			message: ready
+				? (runConfig.detection.mode === 'experimental' ? 'Listening with the standard detector' : 'Listening for incoming messages')
+				: event.status === 'logged-out' ? 'This device was logged out. Link this PC again.'
+				: event.status === 'closed' ? 'Connection interrupted' : 'Connecting to WhatsApp…'
 		})
 	})
-	owner.on('error', () => sendStatus({ message: 'WhatsApp session error' }))
-	try {
-		const socket = await owner.start()
-		await engine.start(socket as WASocket)
-	} catch (error) {
+	owner.on('error', () => { if (connection === owner) sendStatus({ message: 'WhatsApp session error' }) })
+	// A QR scan can take minutes. Keep Stop and Test available during that wait.
+	void owner.start(socket => activeEngine.start(socket as WASocket)).catch(async () => {
+		if (connection !== owner) return
+		const loggedOut = owner.status === 'logged-out'
 		await stopMonitoring()
-		throw error
-	}
+		sendStatus({ message: loggedOut ? 'Session expired. Link this PC again.' : 'Could not connect. Check your internet and click Start monitoring to retry.' })
+	})
 }
 
 ipcMain.handle('monitor:settings', () => ({
 	settings: desktopSettings(),
-	autoStart: process.argv.includes('--monitor')
+	displays: displayOptions(),
+	position: config.trigger.popupPosition,
+	autoStart: app.isPackaged || process.argv.includes('--monitor')
 }))
 
 ipcMain.handle('monitor:start', async (_event, input: DesktopSettings) => {
@@ -224,8 +200,13 @@ ipcMain.handle('monitor:start', async (_event, input: DesktopSettings) => {
 
 ipcMain.handle('monitor:stop', async () => {
 	if (busy) throw new Error('Wait for startup to finish.')
-	await stopMonitoring()
-	return status
+	busy = true
+	try {
+		await stopMonitoring()
+		return status
+	} finally {
+		busy = false
+	}
 })
 
 ipcMain.handle('trigger:test', async (_event, input: DesktopSettings) => {
@@ -233,9 +214,34 @@ ipcMain.handle('trigger:test', async (_event, input: DesktopSettings) => {
 	busy = true
 	try {
 		const selected = validateSettings(input).trigger
-		if (!connection) await preparePopup(selected)
-		showPopup(selected.popupDurationMs)
+		if (!connection) await popup.prepare(selected)
+		popup.show(selected.popupDurationMs)
 		return true
+	} finally {
+		busy = false
+	}
+})
+
+ipcMain.handle('popup:position', async (event, input: DesktopSettings, requested: unknown) => {
+	if (event.sender !== controlWindow?.webContents || busy) throw new Error('Wait for the current action to finish.')
+	const position = popupPositionSchema.parse(requested)
+	if (!screen.getAllDisplays().some(d => d.id === position.displayId)) throw new Error('Select an available screen.')
+	busy = true
+	try {
+		const selected = connection ? config.trigger : validateSettings(input).trigger
+		if (!connection) await popup.prepare(selected)
+		const actual = popup.position(position)
+		const updated = { ...config, trigger: { ...config.trigger, popupPosition: actual } }
+		try {
+			const stored = app.isPackaged ? config : (await loadConfig(settingsPath)).config
+			await saveSettingsFile(settingsPath, { ...stored, trigger: { ...stored.trigger, popupPosition: actual } })
+		} catch (error) {
+			await popup.prepare(config.trigger)
+			throw error
+		}
+		config = updated
+		popup.show(selected.popupDurationMs)
+		return actual
 	} finally {
 		busy = false
 	}
@@ -248,26 +254,19 @@ ipcMain.handle('report:export', async () => {
 
 // Electron must finish loading this ES module before it can signal ready.
 void app.whenReady().then(async () => {
+	if (!primary) return
 	const configArg = process.argv.find(arg => arg.startsWith('--monitor-config='))
-	let configPath = configArg ? resolve(configArg.slice('--monitor-config='.length)) : join(developmentDirectory, 'config.json')
-	if (app.isPackaged) {
-		const userDataDirectory = app.getPath('userData')
-		await mkdir(userDataDirectory, { recursive: true })
-		configPath = join(userDataDirectory, 'config.json')
-		await access(configPath).catch(() => copyFile(join(projectDirectory, 'config.json'), configPath))
-	}
+	const configPath = app.isPackaged
+		? await preparePortableProfile(projectDirectory, app.getPath('userData'))
+		: configArg ? resolve(configArg.slice('--monitor-config='.length)) : join(developmentDirectory, 'config.json')
 	const loaded = await loadConfig(configPath)
+	settingsPath = configPath
 	config = loaded.config
 	baseDirectory = loaded.baseDirectory
-	if (app.isPackaged && config.trigger.imagePath === 'assets/trigger.png') {
-		await mkdir(join(baseDirectory, 'assets'), { recursive: true })
-		const sample = join(baseDirectory, 'assets/trigger.png')
-		await access(sample).catch(() => copyFile(join(projectDirectory, 'assets/trigger.png'), sample))
-	}
 	await createWindows()
 	process.stdout.write('Electron main: control panel created\n')
 }).catch(() => {
-	process.stderr.write('Could not load desktop settings or windows.\n')
+	dialog.showErrorBox('WhatsApp Trigger Engine', 'Could not open the app. Check your settings and write access to ' + app.getPath('userData'))
 	app.exit(1)
 })
 

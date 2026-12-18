@@ -6,58 +6,126 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>WhatsApp Trigger Engine</title>
   <style>
-    :root { color-scheme: dark; font: 15px system-ui, sans-serif; background: #111827; color: #e5e7eb; }
-    body { margin: 0; padding: 24px; }
-    main { max-width: 560px; margin: auto; }
-    h1 { margin: 0 0 20px; font-size: 24px; }
-    .status, form { background: #1f2937; border: 1px solid #374151; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
-    label { display: block; margin: 12px 0 5px; color: #cbd5e1; }
-    input, select { box-sizing: border-box; width: 100%; padding: 9px 10px; border-radius: 7px; border: 1px solid #4b5563; background: #111827; color: inherit; }
-    .buttons { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; margin-top: 18px; }
-    button { padding: 10px; border: 0; border-radius: 7px; background: #2563eb; color: white; cursor: pointer; }
-    button.secondary { background: #4b5563; }
-    dl { display: grid; grid-template-columns: 1fr 1fr; margin: 0; gap: 7px; }
-    dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
-    #qr { display: none; width: 240px; height: 240px; margin: 16px auto 0; background: white; border: 8px solid white; border-radius: 8px; }
+    :root { color-scheme: dark; font: 14px/1.45 'Segoe UI', system-ui, sans-serif; background: #0b141a; color: #f3f7f8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 20px; }
+    main { max-width: 620px; margin: auto; }
+    header, .sender, .connection, .actions { display: flex; align-items: center; gap: 10px; }
+    h1 { font-size: 19px; font-weight: 600; margin: 0 auto 0 0; }
+    header svg { color: #67e6ba; }
+    .connection { border-radius: 20px; padding: 5px 11px; font-weight: 600; font-size: 12px; background: #202f37; color: #d3dfe6; text-transform: capitalize; gap: 6px; }
+    .connection::before { content: ''; background: currentColor; width: 7px; height: 7px; border-radius: 50%; }
+    .connection[data-state="connecting"] { color: #ffd89b; background: #352b1e; }
+    .connection[data-state="open"] { color: #71ebc8; background: #12392f; }
+    .status, details { background: #14222b; border: 1px solid #263741; border-radius: 14px; margin-top: 16px; }
+    .status { padding: 16px; }
+    .sender { justify-content: space-between; color: #acbec8; }
+    #target { color: #fff; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    #message { margin: 12px 0 0; color: #88eed0; overflow-wrap: anywhere; font-weight: 600; }
+    #pairing { text-align: center; }
+    #pairing p { max-width: 375px; margin: 6px auto; color: #c6d4db; }
+    #qr { display: block; width: 256px; height: 256px; margin: 14px auto 10px; background: white; border-radius: 10px; }
+    #pairing small { color: #aac0cc; }
+    .actions { margin-top: 14px; }
+    button { font: inherit; font-weight: 600; padding: 10px 16px; border: 1px solid transparent; border-radius: 9px; cursor: pointer; color: #05251d; background: #68dfb6; flex: 1; }
+    button.secondary { color: #dae6eb; background: #1f303b; border-color: #374954; }
+    button:hover:enabled { filter: brightness(1.15); }
     button:disabled { opacity: .5; cursor: default; }
-    #message { color: #6ee7b7; }
-    label { margin-top: 7px; }
+    dl { display: grid; grid-template-columns: repeat(4,1fr); margin: 18px 0 0; padding: 0 3px; gap: 8px; }
+    dt { color: #a1b6c2; font-size: 12px; }
+    dd { margin: 4px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+    summary { padding: 13px 16px; cursor: pointer; font-weight: 600; }
+    .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 16px 16px; }
+    label { color: #bfd0d9; font-size: 13px; min-width: 0; }
+    input, select { width: 100%; font: inherit; font-size: 14px; padding: 8px; border-radius: 7px; border: 1px solid #415561; background: #0b141a; color: white; margin-top: 4px; }
+    input:disabled, select:disabled { opacity: .74; }
+    #export { flex: none; color: #98d5c4; background: transparent; font-size: 13px; padding: 10px 0; }
+    #hint { color: #a1b6c2; font-size: 12px; margin: 0 16px 12px; }
+    .position { padding: 14px 16px; border-radius: 14px; margin-top: 16px; border: 1px solid #263741; background: #14222b; }
+    h2 { font-size: 15px; margin: 0; font-weight: 600; }
+    #activePopup { font-size: 12px; color: #88eed0; }
+    .position-grid { display: grid; grid-template-columns: minmax(150px, 1fr) 1.2fr; align-items: center; gap: 16px; margin-top: 10px; }
+    .xy { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .xy input { font-variant-numeric: tabular-nums; }
+    .position small { color: #b2c6d1; display: block; font-size: 12px; margin-top: 4px; }
+    .position button { padding: 8px 6px; font-size: 13px; }
+    .position .actions { margin-top: 9px; }
+    #applyPosition { flex: 2; }
+    #screenMap { position: relative; display: block; width: 100%; margin: auto; padding: 0; aspect-ratio: 16/9; border: 0; border-radius: 5px; box-shadow: 0 0 0 1px #53717e; background-color: #0b141a; background-image: linear-gradient(#20333c 1px,transparent 1px),linear-gradient(90deg,#20333c 1px,transparent 1px); background-size: 12.5% 25%; cursor: crosshair; }
+    #marker { background: #68dfb6; border-radius: 3px; position: absolute; box-shadow: 0 0 0 1px #b2ffe4; pointer-events: none; }
+    #coordinates { text-align: center; margin-top: 8px; }
+    #positionNote { color: #9fb9c7; margin: 10px 0 0; font-size: 12px; }
+    #positionNote[data-error="true"] { color: #ffbb9c; }
+    @media (max-width: 490px) { .position-grid { grid-template-columns: 1fr; } #screenMap { max-width: 230px; } }
   </style>
 </head>
 <body>
 <main>
-  <h1>WhatsApp Trigger Engine</h1>
+  <header>
+    <svg width="27" height="27" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <rect x="2" y="5" width="24" height="18" rx="4"/><path d="m3 8 11 8 11-8"/>
+    </svg>
+    <h1>WhatsApp Trigger Engine</h1>
+    <span class="connection" id="connection">idle</span>
+  </header>
   <section class="status">
-    <dl>
-      <dt>Connection</dt><dd id="connection">idle</dd>
-      <dt>Monitoring</dt><dd id="monitoring">no</dd>
-      <dt>Last detection</dt><dd id="lastDetection">—</dd>
-      <dt>Trigger count</dt><dd id="triggerCount">0</dd>
-      <dt>Detection to action</dt><dd id="latency">—</dd>
-      <dt>Message</dt><dd id="message">—</dd>
-    </dl>
-    <img id="qr" alt="WhatsApp linked-device QR code">
+    <div class="sender"><span>Target sender</span><span id="target">—</span></div>
+    <p role="status" id="message">Loading settings…</p>
+    <div id="pairing" hidden>
+      <img id="qr" alt="WhatsApp linked-device QR code">
+      <p>On the receiving phone, open WhatsApp and choose <strong>Linked devices → Link a device</strong>.</p>
+      <small>Monitoring starts automatically after you scan. Keep this QR private.</small>
+    </div>
   </section>
   <form id="settings">
-    <label for="targetNumber">Target phone number</label>
-    <input id="targetNumber" placeholder="Country code and phone number" required>
-    <label for="detectionMode">Detection mode</label>
-    <select id="detectionMode"><option value="standard" selected>Standard</option><option value="experimental">Experimental (falls back unless verified)</option></select>
-    <label for="triggerType">Popup type</label>
-    <select id="triggerType"><option value="text">Text</option><option value="image">Image</option></select>
-    <label for="triggerText">Trigger text</label>
-    <input id="triggerText" value="MESSAGE DETECTED" required>
-    <label for="imagePath">Image path (PNG/WebP, ≤1024 bytes)</label>
-    <input id="imagePath" value="assets/trigger.png">
-    <label for="popupDurationMs">Popup duration (ms)</label>
-    <input id="popupDurationMs" type="number" min="100" max="60000" value="3000">
-    <div class="buttons">
-      <button type="submit">Start monitoring</button>
-      <button type="button" class="secondary" id="stop">Stop monitoring</button>
-      <button type="button" class="secondary" id="test">Test trigger</button>
-      <button type="button" class="secondary" id="export">Export report</button>
+    <div class="actions">
+      <button id="start" type="submit" disabled>Start monitoring</button>
+      <button type="button" class="secondary" id="stop" hidden>Stop monitoring</button>
+      <button type="button" class="secondary" id="test" disabled>Test trigger</button>
     </div>
+    <dl>
+      <div><dt>Monitoring</dt><dd id="monitoring">no</dd></div>
+      <div><dt>Trigger count</dt><dd id="triggerCount">0</dd></div>
+      <div><dt>Last detection</dt><dd id="lastDetection">—</dd></div>
+      <div><dt>Detection to action</dt><dd id="latency">—</dd></div>
+    </dl>
   </form>
+  <form id="positionForm" class="position">
+    <div class="sender"><h2>Popup position</h2><span id="activePopup"></span></div>
+    <label>Screen<select id="display" required></select></label>
+    <div class="position-grid">
+      <div>
+        <button type="button" id="screenMap" aria-label="Select a popup location on this screen" title="Click to place the popup"><span id="marker"></span></button>
+        <small id="coordinates"></small>
+      </div>
+      <div>
+        <div class="xy">
+          <label>X from left (px)<input type="number" id="popupX" step="1" required><small id="limitX"></small></label>
+          <label>Y from top (px)<input type="number" id="popupY" step="1" required><small id="limitY"></small></label>
+        </div>
+        <div class="actions">
+          <button type="button" id="center" class="secondary">Center</button>
+          <button type="submit" id="applyPosition" disabled>Save &amp; preview</button>
+        </div>
+      </div>
+    </div>
+    <p id="positionNote" role="status">Click the screen or enter the top-left corner of the popup in pixels.</p>
+  </form>
+  <div>
+    <details id="options">
+      <summary>Sender and popup settings</summary>
+      <p id="hint">Stop monitoring to edit these settings.</p>
+      <div class="fields">
+        <label>Target phone number<input form="settings" id="targetNumber" placeholder="Country code and number" required></label>
+        <label>Detection mode<select form="settings" id="detectionMode"><option value="standard">Standard</option><option value="experimental">Experimental with fallback</option></select></label>
+        <label>Popup type<select form="settings" id="triggerType"><option value="text">Text</option><option value="image">Image</option></select></label>
+        <label>Popup duration (ms)<input form="settings" id="popupDurationMs" type="number" min="100" max="60000" required></label>
+        <label>Trigger text<input form="settings" id="triggerText" required></label>
+        <label>Image path (PNG/WebP, ≤1024 bytes)<input form="settings" id="imagePath" required></label>
+      </div>
+    </details>
+    <button type="button" id="export" disabled>Export report</button>
+  </div>
 </main>
 <script src="renderer.js"></script>
 </body>

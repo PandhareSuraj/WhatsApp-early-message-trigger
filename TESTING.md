@@ -1,5 +1,13 @@
 # Testing
 
+Run `npm.cmd run test:popup` on an unlocked Windows desktop to exercise the detector and
+Electron alert together using synthetic messages and the sample PNG. It briefly shows
+the envelope at the top right and center, checks the rendered colors and window bounds,
+deduplicates a repeated ID and checks automatic hiding. No WhatsApp connection is opened.
+For a live test, verify **Image** in the panel and click **Save & preview**. Confirm the
+popup appears at the chosen position and the count stays unchanged. Then send a fresh
+direct message from an authorized test sender while the control panel is minimized.
+
 ## Automated tests
 
 Run:

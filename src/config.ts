@@ -5,6 +5,13 @@ import { z } from 'zod'
 
 const positiveInteger = z.number().int().positive()
 
+export const popupPositionSchema = z.object({
+	displayId: z.number().int(),
+	x: z.number().int().nonnegative(),
+	y: z.number().int().nonnegative()
+})
+export type PopupPosition = z.infer<typeof popupPositionSchema>
+
 export const configSchema = z
 	.object({
 		whatsapp: z.object({
@@ -29,6 +36,7 @@ export const configSchema = z
 			soundPath: z.string().min(1),
 			maxImageBytes: positiveInteger.max(1024),
 			popupDurationMs: positiveInteger.max(60_000),
+			popupPosition: popupPositionSchema.optional(),
 			apiEndpoint: z.url().optional()
 		}),
 		performance: z.object({

@@ -16,6 +16,8 @@ if (location.pathname.endsWith('/popup.html')) {
   start: settings => ipcRenderer.invoke('monitor:start', settings),
   stop: () => ipcRenderer.invoke('monitor:stop'),
   test: settings => ipcRenderer.invoke('trigger:test', settings),
+  position: (settings, position) => ipcRenderer.invoke('popup:position', settings, position),
+  onDisplays: listener => ipcRenderer.on('popup:displays', (_event, displays) => listener(displays)),
   exportReport: () => ipcRenderer.invoke('report:export'),
   onStatus: listener => {
     const handler = (_event, value) => listener(value)

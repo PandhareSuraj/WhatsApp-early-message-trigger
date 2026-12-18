@@ -61,6 +61,39 @@ const makeFixture = () => {
 }
 
 describe('WhatsApp connection lifecycle', () => {
+	it('attaches the detector before opening a linked-device connection', async () => {
+		const { connection, socket } = makeFixture()
+		const attach = vi.fn(async (created: ManagedSocket) => {
+			expect(created).toBe(socket)
+			expect(socket.connect).not.toHaveBeenCalled()
+		})
+		await connection.start(attach)
+		expect(attach).toHaveBeenCalledOnce()
+		expect(socket.connect).toHaveBeenCalledOnce()
+		await connection.stop()
+	})
+
+	it('can cancel while credentials are loading without opening a socket', async () => {
+		const { connection, socket } = makeFixture()
+		const pending = connection.start()
+		await connection.stop()
+		await expect(pending).rejects.toThrow('Monitoring stopped')
+		expect(socket.connect).not.toHaveBeenCalled()
+	})
+
+	it('can cancel before pairing finishes and removes the connection listeners', async () => {
+		const { connection, socket, ev } = makeFixture()
+		vi.mocked(socket.connect).mockImplementation(() => new Promise<void>((_resolve, reject) => {
+			vi.mocked(socket.disconnect).mockImplementation(async () => reject(new Error('Cancelled')))
+		}))
+		const pending = expect(connection.start()).rejects.toThrow('Cancelled')
+		await vi.waitFor(() => expect(socket.connect).toHaveBeenCalledOnce())
+		await connection.stop()
+		await pending
+		expect(ev.listenerCount('connection.update')).toBe(0)
+		expect(connection.status).toBe('stopped')
+	})
+
 	it('creates one socket and avoids duplicate listeners on repeated start', async () => {
 		const fixture = makeFixture()
 		expect(await fixture.connection.start()).toBe(await fixture.connection.start())
