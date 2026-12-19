@@ -29,14 +29,29 @@ function geometry(display: PopupDisplay, kind: PopupKind) {
 }
 
 export function describeDisplay(display: PopupDisplay, primaryId: number) {
+	const width = Math.round(display.bounds.width * display.scaleFactor)
+	const height = Math.round(display.bounds.height * display.scaleFactor)
 	return {
 		id: display.id, label: display.label, primary: display.id === primaryId,
-		width: Math.round(display.bounds.width * display.scaleFactor),
-		height: Math.round(display.bounds.height * display.scaleFactor),
+		width, height,
+		click: { width: 1, height: 1, minX: 0, minY: 0, maxX: width - 1, maxY: height - 1,
+			centerX: Math.floor(width / 2), centerY: Math.floor(height / 2) },
 		scale: display.scaleFactor,
 		image: geometry(display, 'image').limits,
 		text: geometry(display, 'text').limits
 	}
+}
+
+export function clickLayout(displays: PopupDisplay[], position: PopupPosition | undefined) {
+	if (!position) throw new Error('Choose a click position.')
+	const display = displays.find(d => d.id === position.displayId)
+	if (!display) throw new Error('The selected screen is disconnected. Choose a new click position.')
+	const { x, y } = position
+	const { width, height } = describeDisplay(display, display.id)
+	if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x >= width || y < 0 || y >= height) {
+		throw new Error('Click coordinates must be whole pixels inside the selected screen.')
+	}
+	return { display, x, y }
 }
 
 export function popupLayout(displays: PopupDisplay[], primary: PopupDisplay, kind: PopupKind, requested?: PopupPosition) {

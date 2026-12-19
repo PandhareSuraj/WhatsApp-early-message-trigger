@@ -4,11 +4,15 @@ const form = byId('settings')
 const bridge = window.triggerDesktop
 let displays = []
 let savedPosition
+let savedClickPosition
+let locked = false
 const positionForm = byId('positionForm')
 const xField = byId('popupX')
 const yField = byId('popupY')
 const selectedScreen = () => displays.find(d => d.id === Number(byId('display').value))
 const popupKind = () => byId('triggerType').value
+const isClick = () => popupKind() === 'click'
+const currentPoint = () => ({ displayId: selectedScreen().id, x: xField.valueAsNumber, y: yField.valueAsNumber })
 const limits = () => selectedScreen()[popupKind()]
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
 
@@ -24,14 +28,19 @@ function drawPosition() {
   const x = clamp(Number(xField.value), size.minX, size.maxX)
   const y = clamp(Number(yField.value), size.minY, size.maxY)
   const map = byId('screenMap')
+  const valid = xField.value !== '' && yField.value !== '' && x === xField.valueAsNumber && y === yField.valueAsNumber &&
+    Number.isInteger(x) && Number.isInteger(y)
+  byId('marker').hidden = isClick() && !valid
+  byId('marker').classList.toggle('point', isClick())
   map.style.aspectRatio = display.width + ' / ' + display.height
   map.style.maxWidth = Math.min(245, 145 * display.width / display.height) + 'px'
   Object.assign(byId('marker').style, {
     left: x * 100 / display.width + '%', top: y * 100 / display.height + '%',
     width: size.width * 100 / display.width + '%', height: size.height * 100 / display.height + '%'
   })
-  byId('coordinates').textContent = size.width + ' × ' + size.height + ' px popup'
-  byId('activePopup').textContent = (popupKind() === 'image' ? 'Image' : 'Text') + ' · ' + Number(byId('popupDurationMs').value) / 1000 + ' s'
+  byId('coordinates').textContent = isClick() ? (valid ? 'X ' + x + ' · Y ' + y : 'Choose a point') : size.width + ' × ' + size.height + ' px popup'
+  byId('activePopup').textContent = isClick() ? (locked ? 'Position locked' : 'Single left click') :
+    (popupKind() === 'image' ? 'Image' : 'Text') + ' · ' + Number(byId('popupDurationMs').value) / 1000 + ' s'
 }
 
 function setPosition(position) {
@@ -40,8 +49,8 @@ function setPosition(position) {
   xField.max = size.maxX
   yField.min = size.minY
   yField.max = size.maxY
-  xField.value = clamp(position?.x ?? size.centerX, size.minX, size.maxX)
-  yField.value = clamp(position?.y ?? size.centerY, size.minY, size.maxY)
+  xField.value = isClick() ? (position?.x ?? '') : clamp(position?.x ?? size.centerX, size.minX, size.maxX)
+  yField.value = isClick() ? (position?.y ?? '') : clamp(position?.y ?? size.centerY, size.minY, size.maxY)
   byId('limitX').textContent = size.minX + ' – ' + size.maxX
   byId('limitY').textContent = size.minY + ' – ' + size.maxY
   drawPosition()
@@ -49,33 +58,52 @@ function setPosition(position) {
 
 function updateDisplays(available) {
   displays = available
-  const screen = displays.find(d => d.id === savedPosition?.displayId) ?? displays.find(d => d.primary) ?? displays[0]
+  const click = isClick()
+  const saved = click ? savedClickPosition : savedPosition
+  const screen = displays.find(d => d.id === saved?.displayId) ?? displays.find(d => d.primary) ?? displays[0]
   if (!screen) return
+  byId('clickWarning').hidden = !click
+  byId('positionHeading').textContent = click ? 'Click position' : 'Popup position'
+  byId('test').textContent = click ? 'Preview point' : 'Test trigger'
+  byId('start').textContent = click ? 'Start click monitoring' : 'Start monitoring'
+  for (const id of ['popupDurationMs', 'triggerText', 'imagePath']) byId(id).parentElement.hidden = click
+  note(click ? 'Choose a point on the map or enter whole pixels from the top-left of this screen.' :
+    'Click the screen or enter the top-left corner of the popup in pixels.')
   byId('display').replaceChildren(...displays.map((d, i) => new Option(
     (d.label || 'Screen ' + (i + 1)) + (d.primary ? ' · Primary' : '') + ' · ' +
     d.width + ' × ' + d.height + ' px · ' + Math.round(d.scale * 100) + '%', String(d.id)
   )))
   byId('display').value = String(screen.id)
-  setPosition(screen.id === savedPosition?.displayId ? savedPosition : undefined)
-  byId('applyPosition').disabled = false
-  if (savedPosition && screen.id !== savedPosition.displayId) note('Saved screen disconnected. Using the primary screen.')
+  setPosition(screen.id === saved?.displayId ? saved : undefined)
+  byId('applyPosition').disabled = click && locked
+  if (saved && screen.id !== saved.displayId) note(click ? 'Saved screen disconnected. Select a new click point.' :
+    'Saved screen disconnected. Using the primary screen.', click)
+  else if (click && saved && !positionForm.checkValidity()) note('Saved point is outside the screen. Choose another point.', true)
 }
 
 function edited() {
   drawPosition()
-  note('Choose Save & preview to use this position for incoming messages.')
+  note(isClick() ? 'Preview the point before starting. Only incoming messages can trigger a click.' :
+    'Choose Save & preview to use this position for incoming messages.')
 }
 for (const field of [xField, yField]) field.addEventListener('input', edited)
-byId('triggerType').addEventListener('change', () => updateDisplays(displays))
+byId('triggerType').addEventListener('change', () => {
+  updateDisplays(displays)
+  lockSettings(false)
+  byId('message').textContent = isClick() ? 'Click disabled until you start monitoring' : 'Ready to start monitoring'
+})
+byId('targetNumber').addEventListener('input', () => { byId('target').textContent = '+' + byId('targetNumber').value.replace(/\D/g, '') })
 byId('popupDurationMs').addEventListener('input', drawPosition)
 byId('display').addEventListener('change', () => { setPosition(); edited() })
-byId('center').addEventListener('click', () => { if (selectedScreen()) { setPosition(); edited() } })
+byId('center').addEventListener('click', () => {
+  if (selectedScreen()) { setPosition({ x: limits().centerX, y: limits().centerY }); edited() }
+})
 byId('screenMap').addEventListener('click', event => {
   const screen = selectedScreen()
   if (!screen) return
   const rect = event.currentTarget.getBoundingClientRect()
   const size = limits()
-  setPosition(event.detail === 0 ? undefined : {
+  setPosition(event.detail === 0 ? { x: size.centerX, y: size.centerY } : {
     x: Math.round((event.clientX - rect.left) * screen.width / rect.width - size.width / 2),
     y: Math.round((event.clientY - rect.top) * screen.height / rect.height - size.height / 2)
   })
@@ -83,27 +111,39 @@ byId('screenMap').addEventListener('click', event => {
 })
 positionForm.addEventListener('submit', async event => {
   event.preventDefault()
+  if (locked && isClick()) return
   byId('applyPosition').disabled = true
+  const click = isClick()
+  byId('triggerType').disabled = true
   try {
-    savedPosition = await bridge.position(settings(), {
-      displayId: selectedScreen().id, x: xField.valueAsNumber, y: yField.valueAsNumber
-    })
-    setPosition(savedPosition)
-    note('Saved · X ' + savedPosition.x + ' px, Y ' + savedPosition.y + ' px · Preview only')
+    const saved = await bridge.position(settings(), currentPoint())
+    if (click) savedClickPosition = saved
+    else savedPosition = saved
+    setPosition(saved)
+    note('Saved · X ' + saved.x + ' px, Y ' + saved.y + ' px · Preview only')
   } catch (error) { note(error.message, true) }
-  finally { byId('applyPosition').disabled = false }
+  finally {
+    byId('applyPosition').disabled = locked && isClick()
+    byId('triggerType').disabled = locked
+  }
 })
 const settings = () => ({
   targetNumber: byId('targetNumber').value,
   detectionMode: byId('detectionMode').value,
   triggerType: byId('triggerType').value,
+  clickPosition: isClick() ? currentPoint() : undefined,
   triggerText: byId('triggerText').value,
   imagePath: byId('imagePath').value,
   popupDurationMs: Number(byId('popupDurationMs').value)
 })
 
-function lockSettings(locked) {
-  document.querySelectorAll('#options input,#options select,#start').forEach(el => { el.disabled = locked })
+function lockSettings(value) {
+  locked = value
+  document.querySelectorAll('#options input,#options select,#start,#triggerType').forEach(el => {
+    el.disabled = locked || el.parentElement.hidden
+  })
+  document.querySelectorAll('#positionForm input,#positionForm button,#display').forEach(el => { el.disabled = locked && isClick() })
+  drawPosition()
   byId('start').hidden = locked
   byId('stop').hidden = !locked
   byId('hint').hidden = !locked
@@ -117,13 +157,15 @@ if (!bridge) {
 } else {
   bridge.onStatus(renderStatus)
   bridge.onDisplays(updateDisplays)
-  bridge.settings().then(({ settings, autoStart, displays, position }) => {
+  bridge.settings().then(({ settings, autoStart, displays, position, clickPosition }) => {
     for (const [key, value] of Object.entries(settings)) byId(key).value = value
     savedPosition = position
+    savedClickPosition = clickPosition
     updateDisplays(displays)
     lockSettings(false)
     byId('test').disabled = false
-    byId('message').textContent = autoStart ? 'Preparing the popup…' : 'Ready to start monitoring'
+    byId('message').textContent = isClick() ? 'Click disabled until you start monitoring' :
+      autoStart ? 'Preparing the popup…' : 'Ready to start monitoring'
     if (autoStart) form.requestSubmit()
   }).catch(showError)
 }
@@ -134,11 +176,14 @@ function showError(error) {
 
 form.addEventListener('submit', async event => {
   event.preventDefault()
+  if (locked || !bridge || (isClick() && !positionForm.reportValidity())) return
+  const input = settings()
   lockSettings(true)
   byId('test').disabled = true
   byId('stop').disabled = true
   try {
-    await bridge.start(settings())
+    await bridge.start(input)
+    if (input.clickPosition) savedClickPosition = input.clickPosition
   } catch (error) {
     lockSettings(false)
     showError(error)
@@ -154,9 +199,11 @@ byId('stop').addEventListener('click', async () => {
   finally { byId('stop').disabled = false }
 })
 byId('test').addEventListener('click', async () => {
+  if (isClick() && !locked && !positionForm.reportValidity()) return
   try {
     await bridge.test(settings())
-    if (byId('pairing').hidden) byId('message').textContent = 'Local ' + popupKind() + ' preview · count unchanged'
+    if (byId('pairing').hidden) byId('message').textContent = isClick() ?
+      'Preview only · no click sent' : 'Local ' + popupKind() + ' preview · count unchanged'
   } catch (error) { showError(error) }
 })
 byId('export').addEventListener('click', async () => {
@@ -168,6 +215,9 @@ function renderStatus(status) {
   byId('connection').textContent = status.connection
   byId('connection').dataset.state = status.connection
   if (status.connection === 'stopped') lockSettings(false)
+  byId('stopKey').hidden = !isClick() || !locked
+  byId('stopKey').textContent = status.stopShortcut ? 'Press Ctrl + Shift + F8 anywhere to stop click monitoring.' :
+    'Keyboard shortcut unavailable. Use Stop monitoring here.'
   byId('monitoring').textContent = status.monitoring ? 'yes' : 'no'
   byId('lastDetection').textContent = status.lastDetection ?? '—'
   byId('triggerCount').textContent = String(status.triggerCount)

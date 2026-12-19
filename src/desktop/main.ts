@@ -1,9 +1,10 @@
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { WASocket } from 'baileys'
-import { app, BrowserWindow, dialog, ipcMain, screen } from 'electron'
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, powerMonitor, screen } from 'electron'
 import QRCode from 'qrcode'
-import { configSchema, loadConfig, normalizePhoneNumber, popupPositionSchema, resolveConfigPath, type AppConfig } from '../config.js'
+import { configSchema, loadConfig, normalizePhoneNumber, popupPositionSchema, resolveConfigPath, type AppConfig, type PopupPosition } from '../config.js'
+import { ClickPreview, prepareClick, resolveClick } from './click-target.js'
 import { WhatsAppTriggerEngine } from '../core/engine.js'
 import { AlertPopup, displayOptions } from './alert-popup.js'
 import { PerformanceReporter } from '../performance/reporter.js'
@@ -14,7 +15,8 @@ import { preparePortableProfile, savePortableSettings, saveSettingsFile } from '
 interface DesktopSettings {
 	targetNumber: string
 	detectionMode: 'standard' | 'experimental'
-	triggerType: 'text' | 'image'
+	triggerType: 'text' | 'image' | 'click'
+	clickPosition?: PopupPosition
 	triggerText: string
 	imagePath: string
 	popupDurationMs: number
@@ -23,6 +25,7 @@ interface DesktopSettings {
 interface DesktopStatus {
 	connection: string
 	monitoring: boolean
+	stopShortcut?: boolean
 	lastDetection?: string
 	triggerCount: number
 	latestLatencyMs?: number
@@ -47,6 +50,9 @@ let config: AppConfig
 let baseDirectory: string
 let settingsPath: string
 const performance = new PerformanceReporter()
+const preview = new ClickPreview()
+const stopShortcut = 'Control+Shift+F8'
+let layoutRevision = 0
 let status: DesktopStatus = { connection: 'idle', monitoring: false, triggerCount: 0 }
 
 app.on('second-instance', () => {
@@ -63,6 +69,7 @@ const sendStatus = (update: Partial<DesktopStatus>): void => {
 const createWindows = async (): Promise<void> => {
 	popup = new AlertPopup(baseDirectory, preloadPath)
 	const refreshDisplays = () => {
+		disarmClick('Screen layout changed. Review the click position before restarting.')
 		if (popup.window.isDestroyed() || !controlWindow || controlWindow.isDestroyed()) return
 		popup.position()
 		controlWindow.webContents.send('popup:displays', displayOptions())
@@ -70,9 +77,11 @@ const createWindows = async (): Promise<void> => {
 	screen.on('display-added', refreshDisplays)
 	screen.on('display-removed', refreshDisplays)
 	screen.on('display-metrics-changed', refreshDisplays)
+	powerMonitor.on('lock-screen', () => disarmClick('PC locked. Start monitoring again when ready.'))
+	powerMonitor.on('suspend', () => disarmClick('PC suspended. Start monitoring again when ready.'))
 	controlWindow = new BrowserWindow({
 		width: 608,
-		height: 764,
+		height: Math.min(880, screen.getPrimaryDisplay().workArea.height),
 		show: false,
 		autoHideMenuBar: true,
 		backgroundColor: '#0b141a',
@@ -81,8 +90,12 @@ const createWindows = async (): Promise<void> => {
 		webPreferences: { preload: preloadPath, contextIsolation: true, nodeIntegration: false, sandbox: true }
 	})
 	// The control panel can request monitoring as soon as its script runs.
+	controlWindow.webContents.on('will-navigate', event => event.preventDefault())
+	controlWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
 	await popup.load(htmlDirectory)
 	await controlWindow.loadFile(join(htmlDirectory, 'control.html'))
+	controlWindow.webContents.on('render-process-gone', () => disarmClick('Control panel closed.'))
+	controlWindow.webContents.on('did-start-loading', () => disarmClick('Control panel reloaded.'))
 	controlWindow.show()
 	controlWindow.focus()
 	controlWindow.on('closed', () => {
@@ -97,7 +110,7 @@ function desktopSettings(): DesktopSettings {
 	return {
 		targetNumber: config.whatsapp.targetNumber,
 		triggerText: config.trigger.text,
-		triggerType: config.trigger.type === 'image' ? 'image' : 'text',
+		triggerType: config.trigger.type === 'click' || config.trigger.type === 'image' ? config.trigger.type : 'text',
 		detectionMode: config.detection.mode,
 		imagePath: config.trigger.imagePath,
 		popupDurationMs: config.trigger.popupDurationMs
@@ -105,36 +118,67 @@ function desktopSettings(): DesktopSettings {
 }
 
 function validateSettings(settings: DesktopSettings): AppConfig {
-	if (settings.triggerType !== 'image' && settings.triggerType !== 'text') throw new Error('Select text or image')
+	if (!['image', 'text', 'click'].includes(settings.triggerType)) throw new Error('Select a trigger action.')
+	const click = settings.triggerType === 'click'
+	if (click) resolveClick(settings.clickPosition)
 	return configSchema.parse({
 		...config,
 		whatsapp: { ...config.whatsapp, targetNumber: normalizePhoneNumber(settings.targetNumber) },
 		detection: { ...config.detection, mode: settings.detectionMode },
 		trigger: {
-			...config.trigger, type: settings.triggerType, text: settings.triggerText,
-			imagePath: settings.imagePath, popupDurationMs: settings.popupDurationMs
+			...config.trigger, type: settings.triggerType,
+			...(click ? { clickPosition: settings.clickPosition } : {
+				text: settings.triggerText, imagePath: settings.imagePath, popupDurationMs: settings.popupDurationMs
+			})
 		}
 	})
 }
 
-const stopMonitoring = async (): Promise<void> => {
+function disarmClick(reason: string) {
+	layoutRevision++
+	preview.hide()
+	if (connection && config.trigger.type === 'click') void stopMonitoring(reason)
+}
+
+let stopping: Promise<void> | undefined
+function stopMonitoring(reason?: string): Promise<void> {
+	stopping ??= disconnect(reason).finally(() => { stopping = undefined })
+	return stopping
+}
+
+async function disconnect(reason?: string): Promise<void> {
 	const previous = connection
 	connection = undefined
-	await engine?.stop()
+	if (status.stopShortcut) globalShortcut.unregister(stopShortcut)
+	status.stopShortcut = false
+	preview.hide()
+	const stopped = engine?.stop()
 	engine = undefined
+	await stopped
 	await previous?.stop()
 	popup.hide()
-	sendStatus({ monitoring: false, connection: 'stopped', qrDataUrl: undefined, message: undefined })
+	sendStatus({ monitoring: false, connection: 'stopped', qrDataUrl: undefined, message: reason })
 }
 
 async function startMonitoring(runConfig: AppConfig) {
 	const selected = runConfig.trigger
-	await popup.prepare(selected)
+	const click = selected.type === 'click'
+	const revision = layoutRevision
+	preview.hide()
+	popup.hide()
+	const action = click
+		? await prepareClick(selected.clickPosition, () => revision === layoutRevision && connection === owner && owner.status === 'open')
+		: { name: selected.type, execute: () => popup.show(selected.popupDurationMs) }
+	if (!click) await popup.prepare(selected)
 	if (app.isPackaged && JSON.stringify(runConfig) !== JSON.stringify(config)) {
 		await savePortableSettings(baseDirectory, runConfig)
 	}
 	config = runConfig
-	const trigger = new TriggerEngine({ name: selected.type, execute: () => popup.show(selected.popupDurationMs) }, {
+	if (click && (revision !== layoutRevision || !controlWindow)) throw new Error('Review the click position and start again.')
+	const pointLabel = 'X ' + selected.clickPosition?.x + ', Y ' + selected.clickPosition?.y
+	const readyMessage = click ? 'Left click enabled · ' + pointLabel :
+		runConfig.detection.mode === 'experimental' ? 'Listening with the standard detector' : 'Listening for incoming messages'
+	const trigger = new TriggerEngine(action, {
 		onResult: (event, result) => {
 			if (config.performance.enabled) performance.record(event, result)
 			const latestLatencyMs = Number(result.startedAt - event.detectedAt) / 1_000_000
@@ -142,7 +186,8 @@ async function startMonitoring(runConfig: AppConfig) {
 				lastDetection: new Date().toLocaleTimeString(),
 				triggerCount: status.triggerCount + (result.error ? 0 : 1),
 				latestLatencyMs,
-				message: result.error ? 'Message detected but popup failed. Stop and restart monitoring.' : 'Message detected · ' + selected.type + ' popup shown'
+				message: click ? (result.error?.message ?? 'Left click sent · ' + pointLabel)
+					: result.error ? 'Message detected but popup failed. Stop and restart monitoring.' : 'Message detected · ' + selected.type + ' popup shown'
 			})
 		}
 	})
@@ -159,13 +204,19 @@ async function startMonitoring(runConfig: AppConfig) {
 		}
 	})
 	connection = owner
+	if (click) {
+		try {
+			status.stopShortcut = globalShortcut.register(stopShortcut, () => disarmClick('Click monitoring stopped by keyboard.'))
+		} catch {
+			status.stopShortcut = false
+		}
+	}
 	owner.on('status', event => {
 		if (connection !== owner) return
 		const ready = event.status === 'open'
 		sendStatus({
 			connection: event.status, monitoring: ready, qrDataUrl: undefined,
-			message: ready
-				? (runConfig.detection.mode === 'experimental' ? 'Listening with the standard detector' : 'Listening for incoming messages')
+			message: ready ? readyMessage
 				: event.status === 'logged-out' ? 'This device was logged out. Link this PC again.'
 				: event.status === 'closed' ? 'Connection interrupted' : 'Connecting to WhatsApp…'
 		})
@@ -184,11 +235,13 @@ ipcMain.handle('monitor:settings', () => ({
 	settings: desktopSettings(),
 	displays: displayOptions(),
 	position: config.trigger.popupPosition,
-	autoStart: app.isPackaged || process.argv.includes('--monitor')
+	clickPosition: config.trigger.clickPosition,
+	autoStart: config.trigger.type !== 'click' && (app.isPackaged || process.argv.includes('--monitor'))
 }))
 
-ipcMain.handle('monitor:start', async (_event, input: DesktopSettings) => {
-	if (busy || connection) throw new Error('Stop the existing monitor first.')
+ipcMain.handle('monitor:start', async (event, input: DesktopSettings) => {
+	if (event.sender !== controlWindow?.webContents) throw new Error('Start from the control panel.')
+	if (busy || connection || stopping) throw new Error('Stop the existing monitor first.')
 	busy = true
 	try {
 		await startMonitoring(validateSettings(input))
@@ -199,7 +252,7 @@ ipcMain.handle('monitor:start', async (_event, input: DesktopSettings) => {
 })
 
 ipcMain.handle('monitor:stop', async () => {
-	if (busy) throw new Error('Wait for startup to finish.')
+	if (busy && !(connection && config.trigger.type === 'click')) throw new Error('Wait for startup to finish.')
 	busy = true
 	try {
 		await stopMonitoring()
@@ -209,11 +262,16 @@ ipcMain.handle('monitor:stop', async () => {
 	}
 })
 
-ipcMain.handle('trigger:test', async (_event, input: DesktopSettings) => {
-	if (busy) throw new Error('Preparing the popup.')
+ipcMain.handle('trigger:test', async (event, input: DesktopSettings) => {
+	if (event.sender !== controlWindow?.webContents || busy) throw new Error('Wait for the current action to finish.')
 	busy = true
 	try {
-		const selected = validateSettings(input).trigger
+		const selected = connection ? config.trigger : validateSettings(input).trigger
+		if (selected.type === 'click') {
+			await preview.show(htmlDirectory, selected.clickPosition)
+			return true
+		}
+		preview.hide()
 		if (!connection) await popup.prepare(selected)
 		popup.show(selected.popupDurationMs)
 		return true
@@ -229,6 +287,16 @@ ipcMain.handle('popup:position', async (event, input: DesktopSettings, requested
 	busy = true
 	try {
 		const selected = connection ? config.trigger : validateSettings(input).trigger
+		if (selected.type === 'click') {
+			if (connection) throw new Error('Stop monitoring before moving the click position.')
+			resolveClick(position)
+			const stored = app.isPackaged ? config : (await loadConfig(settingsPath)).config
+			await saveSettingsFile(settingsPath, { ...stored, trigger: { ...stored.trigger, clickPosition: position } })
+			config = { ...config, trigger: { ...config.trigger, clickPosition: position } }
+			await preview.show(htmlDirectory, position)
+			return position
+		}
+		preview.hide()
 		if (!connection) await popup.prepare(selected)
 		const actual = popup.position(position)
 		const updated = { ...config, trigger: { ...config.trigger, popupPosition: actual } }
@@ -271,7 +339,7 @@ void app.whenReady().then(async () => {
 })
 
 app.on('before-quit', event => {
-	if (connection) {
+	if (connection || stopping) {
 		event.preventDefault()
 		void stopMonitoring().finally(() => {
 			app.removeAllListeners('before-quit')

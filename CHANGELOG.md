@@ -3,9 +3,17 @@
 All notable project changes will be documented here. No performance result is recorded unless
 it was produced by a real run and retained with its measurement metadata.
 
-## Unreleased
+## [Windows app 0.4.0](https://github.com/PandhareSuraj/WhatsApp-early-message-trigger/releases/tag/v0.4.0)
 
-### Windows app 0.3.0
+- Added **Left click** alongside **Text** and **Image**. The selected monitor and physical
+  X/Y coordinates are independent of the popup position. Preview shows a crosshair.
+- Added a Windows x64 mouse driver using Koffi and one batched move, left-down and left-up.
+  The driver runs only for verified direct messages during explicitly started monitoring.
+- Added a Ctrl+Shift+F8 stop shortcut when available. Locking, sleep and display changes
+  stop click monitoring. Cancelled pending sender checks cannot dispatch after Stop.
+- Added synthetic detector, coordinate, failure, control panel and native input checks.
+
+## Windows app 0.3.0
 
 - Added monitor selection, a clickable placement diagram, pixel coordinates, and a live position preview.
 - Saved display and position settings with the local profile. Limited placement to the Windows work area.

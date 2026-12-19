@@ -15,8 +15,8 @@ import { WhatsAppConnection } from './whatsapp/connection.js'
 const configPath = process.argv[2] ? resolve(process.argv[2]) : resolve(process.cwd(), 'config.json')
 const { config, baseDirectory } = await loadConfig(configPath)
 
-// In image mode the desktop process owns the one linked-device socket.
-if (config.trigger.type === 'image') {
+// The desktop process owns the one linked-device socket for screen actions.
+if (config.trigger.type === 'image' || config.trigger.type === 'click') {
 	const require = createRequire(import.meta.url)
 	const desktop = spawn(require('electron') as string, [
 		projectDirectory,
@@ -34,7 +34,7 @@ const action = config.trigger.type === 'windows-toast'
 	? new WindowsToastTrigger(config.trigger.text, { onError: error => process.stderr.write(`Toast failed: ${error.message}\n`) })
 	: config.trigger.type === 'text'
 		? new TextTrigger(config.trigger.text)
-		: (() => { throw new Error(`CLI supports text, windows-toast or image. Configured trigger is ${config.trigger.type}`) })()
+		: (() => { throw new Error(`CLI supports text, windows-toast, image or click. Configured trigger is ${config.trigger.type}`) })()
 const trigger = new TriggerEngine(action, {
 	onResult: (event, result) => {
 		if (config.performance.enabled) performance.record(event, result)

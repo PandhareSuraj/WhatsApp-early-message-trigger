@@ -30,13 +30,14 @@ export const configSchema = z
 			allowBroadcasts: z.boolean().default(false)
 		}),
 		trigger: z.object({
-			type: z.enum(['text', 'windows-toast', 'image', 'sound', 'local-event', 'api', 'custom']),
+			type: z.enum(['text', 'windows-toast', 'image', 'click', 'sound', 'local-event', 'api', 'custom']),
 			text: z.string().min(1).max(1000),
 			imagePath: z.string().min(1),
 			soundPath: z.string().min(1),
 			maxImageBytes: positiveInteger.max(1024),
 			popupDurationMs: positiveInteger.max(60_000),
 			popupPosition: popupPositionSchema.optional(),
+			clickPosition: popupPositionSchema.optional(),
 			apiEndpoint: z.url().optional()
 		}),
 		performance: z.object({
@@ -52,6 +53,9 @@ export const configSchema = z
 		})
 	})
 	.superRefine((value, context) => {
+		if (value.trigger.type === 'click' && !value.trigger.clickPosition) {
+			context.addIssue({ code: 'custom', path: ['trigger', 'clickPosition'], message: 'Choose a screen and click coordinates' })
+		}
 		if (value.reconnect.maxDelayMs < value.reconnect.initialDelayMs) {
 			context.addIssue({
 				code: 'custom',

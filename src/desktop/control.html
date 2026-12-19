@@ -56,6 +56,10 @@
     #coordinates { text-align: center; margin-top: 8px; }
     #positionNote { color: #9fb9c7; margin: 10px 0 0; font-size: 12px; }
     #positionNote[data-error="true"] { color: #ffbb9c; }
+    #marker.point { width: 11px !important; height: 11px !important; border-radius: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 0 2px #0b141a, 0 0 0 3px #68dfb6; }
+    .selectors { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; margin-top: 8px; }
+    #clickWarning { color: #ffd397; font-size: 13px; margin: 10px 0 0; }
+    #stopKey { color: #ffd397; margin: 5px 0 0; font-size: 13px; font-weight: 600; }
     @media (max-width: 490px) { .position-grid { grid-template-columns: 1fr; } #screenMap { max-width: 230px; } }
   </style>
 </head>
@@ -78,6 +82,8 @@
     </div>
   </section>
   <form id="settings">
+    <p id="clickWarning" hidden>Each new direct message from the target moves your mouse and clicks whatever is at that pixel. Preview only shows a crosshair. Stop monitoring before moving windows.</p>
+    <p id="stopKey" hidden></p>
     <div class="actions">
       <button id="start" type="submit" disabled>Start monitoring</button>
       <button type="button" class="secondary" id="stop" hidden>Stop monitoring</button>
@@ -91,11 +97,14 @@
     </dl>
   </form>
   <form id="positionForm" class="position">
-    <div class="sender"><h2>Popup position</h2><span id="activePopup"></span></div>
-    <label>Screen<select id="display" required></select></label>
+    <div class="sender"><h2 id="positionHeading">Popup position</h2><span id="activePopup"></span></div>
+    <div class="selectors">
+      <label>Trigger action<select form="settings" id="triggerType" disabled><option value="text">Text</option><option value="image">Image</option><option value="click">Left click</option></select></label>
+      <label>Screen<select id="display" required></select></label>
+    </div>
     <div class="position-grid">
       <div>
-        <button type="button" id="screenMap" aria-label="Select a popup location on this screen" title="Click to place the popup"><span id="marker"></span></button>
+        <button type="button" id="screenMap" aria-label="Select a position on this screen" title="Click to select a position"><span id="marker"></span></button>
         <small id="coordinates"></small>
       </div>
       <div>
@@ -113,12 +122,11 @@
   </form>
   <div>
     <details id="options">
-      <summary>Sender and popup settings</summary>
+      <summary>Sender and action settings</summary>
       <p id="hint">Stop monitoring to edit these settings.</p>
       <div class="fields">
         <label>Target phone number<input form="settings" id="targetNumber" placeholder="Country code and number" required></label>
         <label>Detection mode<select form="settings" id="detectionMode"><option value="standard">Standard</option><option value="experimental">Experimental with fallback</option></select></label>
-        <label>Popup type<select form="settings" id="triggerType"><option value="text">Text</option><option value="image">Image</option></select></label>
         <label>Popup duration (ms)<input form="settings" id="popupDurationMs" type="number" min="100" max="60000" required></label>
         <label>Trigger text<input form="settings" id="triggerText" required></label>
         <label>Image path (PNG/WebP, ≤1024 bytes)<input form="settings" id="imagePath" required></label>

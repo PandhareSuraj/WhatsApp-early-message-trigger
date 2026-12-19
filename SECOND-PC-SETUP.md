@@ -4,10 +4,11 @@ The example settings watch incoming direct messages from one sender. Link the ac
 
 ## Use the single EXE on Windows 10/11 x64
 
-1. Transfer only **WhatsApp-Trigger-Portable.exe** to the new PC. A private build includes your
-   target number, so keep the file private. The app includes its runtime and alert image.
-2. Double-click the file and wait for the QR. The app unpacks into a temporary folder during
-   startup. No Node.js installation, command prompt or PowerShell window is needed.
+1. [Download WhatsApp-Trigger-Portable.exe v0.4.0](https://github.com/PandhareSuraj/WhatsApp-early-message-trigger/releases/download/v0.4.0/WhatsApp-Trigger-Portable.exe)
+   on the new PC. It includes the runtime and alert image. No Node.js installation or PowerShell is needed.
+2. Double-click the EXE. Choose **Stop monitoring** and replace the sample number in **Sender and
+   action settings** with the sender's number including country code, digits only. Choose **Image**
+   or **Text** and select **Start monitoring**. For **Left click**, see the steps below.
 3. On the receiving phone, open WhatsApp. Go to **Linked devices → Link a device** and scan
    the code on this PC. Keep the QR private.
 4. Wait for **Open** and **Monitoring = yes**. Click **Test trigger** for a local preview.
@@ -20,10 +21,18 @@ from the left and top of the screen. Choose **Save & preview** to try the alert 
 the location. You can reposition it while monitoring. Choose **Center** then **Save & preview**
 to return to the middle of the usable screen.
 
-To change the sender or alert, click **Stop monitoring**, edit **Sender and popup settings**
+To change the sender or alert, click **Stop monitoring**, edit **Sender and action settings**
 and click **Start monitoring**. The portable app saves these changes in this Windows user's
 application data. It creates its own linked session on each PC. If you retire a PC, unlink
 that device in WhatsApp. Never copy the session folder.
+
+For automatic mouse input in version 0.4.0, stop monitoring, select **Trigger action → Left
+click** and choose the screen on this PC. Enter X and Y in pixels from its top-left corner.
+**Save & preview** shows a crosshair without clicking. Check the target sender and put
+a safe test window at the selected position before choosing **Start click monitoring**.
+Every matching direct message moves the pointer and clicks the window at that point.
+Use **Stop monitoring** or the displayed **Ctrl+Shift+F8** shortcut to stop. Click mode
+waits for you to start it again each time the app opens.
 
 An unsigned build can show an unknown-publisher warning. Verify the source of the file before
 running it. Use the source instructions below only if you are installing from a ZIP.
@@ -94,7 +103,7 @@ Check these settings in the panel. Scroll down to reach the buttons if needed.
 | --- | --- |
 | Target phone number | The sender's full number including country code |
 | Detection mode | Standard |
-| Popup type | Image |
+| Trigger action | Image |
 | Image path | `assets/trigger.png` |
 | Popup duration | `3000` ms for three seconds, or `1000` ms for one second |
 

@@ -8,6 +8,22 @@ For a live test, verify **Image** in the panel and click **Save & preview**. Con
 popup appears at the chosen position and the count stays unchanged. Then send a fresh
 direct message from an authorized test sender while the control panel is minimized.
 
+## Windows click checks
+
+Use an unlocked Windows x64 desktop. Keep the test window unobstructed and release the
+mouse buttons and modifier keys. No WhatsApp session is used for these checks.
+
+- `npm.cmd run test:controls` exercises the panel against a temporary configuration and
+  offline connection. It checks manual startup, range validation, independent saved
+  positions, preview, locked fields, display change and Stop.
+- `npm.cmd run test:click` sends **one real left click** to a temporary test window.
+  It checks foreground focus and window ownership at the pixel before dispatch. It verifies
+  the preview, the resulting mouse event, its coordinates and duplicate rejection.
+  To check a packaged build, append `-- release/v0.4.0/win-unpacked/resources/app.asar`.
+- For live verification, choose a blank, safe area of a test window, preview it and start
+  click monitoring. Send one new direct message from the configured test sender. Confirm
+  one click and one count increment. Stop and repeat with another message to confirm inactivity.
+
 ## Automated tests
 
 Run:

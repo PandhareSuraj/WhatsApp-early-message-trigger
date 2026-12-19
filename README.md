@@ -6,11 +6,18 @@ a 1,024-byte envelope image for three seconds. You can also print `MESSAGE DETEC
 
 ## Run the portable Windows app
 
-If you have a personal build, copy **WhatsApp-Trigger-Portable.exe** to a Windows 10/11 x64
-PC and double-click it. On the receiving phone, open WhatsApp → **Linked devices → Link a
-device** and scan the QR. Monitoring starts automatically. Keep the window open or minimized.
-The EXE includes its own runtime, alert image and configured sender. Keep it private.
-See [second-PC setup](SECOND-PC-SETUP.md) for details.
+[Download v0.4.0 for Windows 10/11 x64](https://github.com/PandhareSuraj/WhatsApp-early-message-trigger/releases/download/v0.4.0/WhatsApp-Trigger-Portable.exe)
+or see the [release notes and checksum](https://github.com/PandhareSuraj/WhatsApp-early-message-trigger/releases/tag/v0.4.0).
+The portable EXE includes its runtime and alert image. No Node.js installation or PowerShell is required.
+
+1. Open the EXE. On a new PC, select **Stop monitoring** and replace the sample sender under
+   **Sender and action settings** with the full number including country code, digits only.
+2. Select **Text**, **Image** or **Left click**. For a click, select the screen, set X and Y,
+   and use **Save & preview** to check where the click will land.
+3. Start monitoring. On the receiving phone, open WhatsApp → **Linked devices → Link a device**
+   and scan the QR code when prompted. Keep the app open or minimized.
+
+Each PC has its own settings and linked session. See [second-PC setup](SECOND-PC-SETUP.md) for details.
 
 ## Status
 
@@ -22,7 +29,7 @@ Implemented and automated-testable:
 - supported `messages.upsert` detection with history/outgoing rejection;
 - PN JID and confirmed LID-to-PN sender verification;
 - bounded in-memory deduplication;
-- text, preloaded image, preloaded sound, local event, asynchronous API, and custom actions;
+- text, preloaded image, Windows left click, preloaded sound, local event, asynchronous API, and custom actions;
 - monotonic instrumentation, CSV export, and summary statistics;
 - optional Electron control panel and reusable hidden popup.
 
@@ -103,9 +110,35 @@ Choose **Center** and **Save & preview** to center it in the usable area.
 
 The position is kept in `trigger.popupPosition` with numeric `displayId`, `x` and `y` fields.
 Without a saved position, or if that screen is disconnected, the popup centers on the primary
-screen. Use **Stop monitoring → Sender and popup settings → Popup type → Image** to switch
+screen. Use **Stop monitoring → Trigger action → Image** to switch
 from text to the envelope, then **Start monitoring**. **Test trigger** uses the saved position.
 Previews leave the detection count unchanged.
+
+### Click at a screen position on Windows x64
+
+1. Choose **Stop monitoring**, then **Trigger action → Left click**. Confirm the target phone
+   number, including the country code, under **Sender and action settings**.
+2. Select the screen. Enter X from the left and Y from the top in physical pixels, or click the
+   map to choose a point. The top-left pixel is (0, 0). A 1920 × 1080 screen accepts X from
+   0 to 1919 and Y from 0 to 1079. The full screen includes the taskbar.
+3. Choose **Save & preview** to save the point and show a crosshair. **Preview point** also
+   displays a crosshair. Neither preview moves the mouse or sends a click.
+4. Put a harmless test window under that point, move the panel out of the way, then choose
+   **Start click monitoring**. Wait for **Open**. Each new verified direct message moves
+   the pointer and sends one left click. The pointer stays at that position.
+5. Choose **Stop monitoring** before moving windows. When shown as available, **Ctrl+Shift+F8**
+   also stops click monitoring from another window.
+
+**The click goes to whatever is under the pointer at that moment.** Only use a position where
+an unexpected click would be harmless. An application can move, lose focus or ignore input.
+The count tracks clicks Windows accepted. Closely spaced messages can be interpreted by
+the receiving application as a double click.
+
+The app keeps `trigger.clickPosition` separate from `trigger.popupPosition`. Each stores a
+numeric `displayId`, `x` and `y`. Click mode always waits for manual Start after launch, even
+with `--monitor`. Locking the PC, suspending or changing the display layout stops it.
+Review the point before restarting. Clicks skipped while a mouse button or modifier is held
+are never replayed.
 
 ## Configuration
 

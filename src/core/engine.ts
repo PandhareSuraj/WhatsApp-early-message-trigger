@@ -22,11 +22,12 @@ export class WhatsAppTriggerEngine {
 		if (this.#detector) return
 		await this.#triggerEngine.prepare()
 
+		const click = this.#config.trigger.type === 'click'
 		const senderFilter = new SenderFilter(
 			{
 				targetNumber: this.#config.whatsapp.targetNumber,
-				allowGroups: this.#config.detection.allowGroups,
-				allowBroadcasts: this.#config.detection.allowBroadcasts
+				allowGroups: !click && this.#config.detection.allowGroups,
+				allowBroadcasts: !click && this.#config.detection.allowBroadcasts
 			},
 			socket.signalRepository.lidMapping
 		)
@@ -36,6 +37,7 @@ export class WhatsAppTriggerEngine {
 		})
 
 		this.#detector = new StandardDetector(socket.ev, {
+			requireIncomingContent: click,
 			senderFilter,
 			deduplication,
 			onDetection: event => {

@@ -11,6 +11,20 @@
 - Stop monitoring with Ctrl+C in the CLI or Stop monitoring in the desktop control panel.
 - Do not use one auth directory from multiple processes.
 
+## Automatic mouse input
+
+Only enable **Left click** for a trusted sender and a harmless target. Window contents can
+change without warning. The app targets a screen pixel, so keep payment, confirmation,
+deletion and other sensitive controls away from it. Stop before switching tasks. Repeated
+messages can produce repeated clicks. Minimized monitoring stays active.
+
+The main process prepares the position on Start. Message content cannot specify coordinates
+or invoke the Windows driver. Direct message content, explicit incoming direction, sender
+verification and deduplication are required. History, group messages, broadcasts, reactions
+and unresolved identities are ignored in click mode. Preview has no mouse input command.
+Use **Stop monitoring** or **Ctrl+Shift+F8** when the panel shows that shortcut is available.
+Do not elevate the app to work around Windows input restrictions.
+
 ## Unofficial-client risk
 
 Baileys is an unofficial WhatsApp Web library. WhatsApp can change its protocol without notice;
