@@ -8,6 +8,20 @@ For a live test, verify **Image** in the panel and click **Save & preview**. Con
 popup appears at the chosen position and the count stays unchanged. Then send a fresh
 direct message from an authorized test sender while the control panel is minimized.
 
+## Windows profile isolation
+
+Use `npm.cmd run test:profile` on Windows x64. The test opens a temporary profile and
+exercises Windows user and machine protection with a simulated connection. It checks
+first-run linking, an empty target, explicit Start, logout, connection replacement,
+cancel and relink. Pass `-- release/v0.4.1/win-unpacked/resources/app.asar` to check
+the bundled files. The synthetic portable tests simulate a full folder copy with an
+independent device identity and verify that no earlier settings or keys are loaded.
+
+For the physical two-PC test, use only the EXE. Check that each new PC requests its own
+QR and starts with a blank sender. Pair each separately. Set different test senders and
+positions, then restart each one and verify its own profile returns. Confirm both links
+in WhatsApp. Never copy real credential files for a test.
+
 ## Windows click checks
 
 Use an unlocked Windows x64 desktop. Keep the test window unobstructed and release the

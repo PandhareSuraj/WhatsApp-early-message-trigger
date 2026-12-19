@@ -14,6 +14,7 @@ export interface ConnectionStatusEvent {
 	status: ConnectionStatus
 	timestamp: bigint
 	error?: Error
+	statusCode?: number
 }
 
 interface SocketEvents {
@@ -167,7 +168,7 @@ export class WhatsAppConnection extends EventEmitter {
 		const error = update.lastDisconnect?.error
 		const statusCode = statusCodeFromError(error)
 		if (!this.#stopping && isTerminalDisconnect(statusCode)) {
-			this.#setStatus('logged-out', asError(error))
+			this.#setStatus('logged-out', asError(error), statusCode)
 		} else if (!this.#stopping) {
 			this.#setStatus('closed', asError(error))
 		}
@@ -178,11 +179,12 @@ export class WhatsAppConnection extends EventEmitter {
 		socket.ev.off('connection.update', this.#handleConnectionUpdate)
 	}
 
-	#setStatus(status: ConnectionStatus, error?: Error): void {
+	#setStatus(status: ConnectionStatus, error?: Error, statusCode?: number): void {
 		this.#status = status
 		const event: ConnectionStatusEvent = error
 			? { status, timestamp: process.hrtime.bigint(), error }
 			: { status, timestamp: process.hrtime.bigint() }
+		if (statusCode !== undefined) event.statusCode = statusCode
 		this.emit('status', event)
 	}
 }

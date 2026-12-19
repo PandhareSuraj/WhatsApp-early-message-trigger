@@ -3,6 +3,15 @@
 All notable project changes will be documented here. No performance result is recorded unless
 it was produced by a real run and retained with its measurement metadata.
 
+## [Windows app 0.4.1](https://github.com/PandhareSuraj/WhatsApp-early-message-trigger/releases/tag/v0.4.1)
+
+- Portable settings and WhatsApp credentials now use encrypted local storage bound to both
+  the Windows user and computer. A first launch after upgrading requires a fresh QR scan.
+- Added **Link this PC** for recovery after logout. A connection conflict leaves the saved
+  login intact. QR pairing by itself never enables clicks.
+- Removed the developer's local sender from the Windows packaging workflow.
+- Added Windows profile and recovery checks and simulated copying a profile between devices.
+
 ## [Windows app 0.4.0](https://github.com/PandhareSuraj/WhatsApp-early-message-trigger/releases/tag/v0.4.0)
 
 - Added **Left click** alongside **Text** and **Image**. The selected monitor and physical

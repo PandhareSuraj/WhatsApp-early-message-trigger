@@ -26,6 +26,8 @@
     #pairing p { max-width: 375px; margin: 6px auto; color: #c6d4db; }
     #qr { display: block; width: 256px; height: 256px; margin: 14px auto 10px; background: white; border-radius: 10px; }
     #pairing small { color: #aac0cc; }
+    #localProfile { margin-top: 10px; font-size: 12px; color: #b3c7d1; }
+    #link { padding: 5px 10px; margin-left: 8px; font-size: 13px; }
     .actions { margin-top: 14px; }
     button { font: inherit; font-weight: 600; padding: 10px 16px; border: 1px solid transparent; border-radius: 9px; cursor: pointer; color: #05251d; background: #68dfb6; flex: 1; }
     button.secondary { color: #dae6eb; background: #1f303b; border-color: #374954; }
@@ -75,10 +77,11 @@
   <section class="status">
     <div class="sender"><span>Target sender</span><span id="target">—</span></div>
     <p role="status" id="message">Loading settings…</p>
+    <div id="localProfile" hidden>Profile saved on this PC only<button id="link" class="secondary" type="button">Link this PC</button></div>
     <div id="pairing" hidden>
       <img id="qr" alt="WhatsApp linked-device QR code">
       <p>On the receiving phone, open WhatsApp and choose <strong>Linked devices → Link a device</strong>.</p>
-      <small>Monitoring starts automatically after you scan. Keep this QR private.</small>
+      <small>This QR code is for this PC only. Keep it private.</small>
     </div>
   </section>
   <form id="settings">

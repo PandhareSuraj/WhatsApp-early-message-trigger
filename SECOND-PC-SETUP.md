@@ -4,17 +4,30 @@ The example settings watch incoming direct messages from one sender. Link the ac
 
 ## Use the single EXE on Windows 10/11 x64
 
-1. [Download WhatsApp-Trigger-Portable.exe v0.4.0](https://github.com/PandhareSuraj/WhatsApp-early-message-trigger/releases/download/v0.4.0/WhatsApp-Trigger-Portable.exe)
+1. [Download WhatsApp-Trigger-Portable.exe v0.4.1](https://github.com/PandhareSuraj/WhatsApp-early-message-trigger/releases/download/v0.4.1/WhatsApp-Trigger-Portable.exe)
    on the new PC. It includes the runtime and alert image. No Node.js installation or PowerShell is needed.
-2. Double-click the EXE. Choose **Stop monitoring** and replace the sample number in **Sender and
-   action settings** with the sender's number including country code, digits only. Choose **Image**
-   or **Text** and select **Start monitoring**. For **Left click**, see the steps below.
-3. On the receiving phone, open WhatsApp. Go to **Linked devices → Link a device** and scan
-   the code on this PC. Keep the QR private.
-4. Wait for **Open** and **Monitoring = yes**. Click **Test trigger** for a local preview.
-   Send a fresh direct message from the selected sender to verify an actual detection.
-5. Leave the app open or minimized. Closing the window stops monitoring. Open the EXE again
-   to reconnect with the saved session.
+2. Close any older version and open the downloaded file. The first launch of v0.4.1 starts
+   a new profile. It shows **Not configured** and requests a fresh QR code for this PC.
+3. On the phone that receives messages, open WhatsApp → **Linked devices → Link a device**.
+   Scan the new PC's QR privately. Linking alone does not enable any triggers.
+4. Enter the sender's full phone number with country code, digits only. Choose **Image** or
+   **Text** and select **Start monitoring**. For a mouse click, follow the instructions below.
+5. Wait for **Open** and **Monitoring = yes**. Test with a new direct message from your chosen
+   sender. Leave the app open or minimized. On this PC, later launches reuse this Windows
+   user's saved session.
+
+### If the session expired or you want to change accounts
+
+Stop monitoring and select **Link this PC** or **Link again**. Confirm if prompted and
+scan the fresh QR. The app replaces only the login for the current Windows user on this PC.
+It keeps your local sender and positions. Review **Linked devices** on your phone and remove
+any retired or unrecognized links. This app does not revoke logins remotely.
+
+Copy only the EXE between PCs. The update ignores old roaming settings and credentials,
+including ones that might have been copied or synchronized. You will have to configure each
+PC once. The old files stay where they were. Keep the app's local data out of sync folders.
+
+### Alert settings
 
 Under **Popup position**, choose the screen. Click its diagram or set X and Y in pixels
 from the left and top of the screen. Choose **Save & preview** to try the alert and remember
@@ -26,7 +39,7 @@ and click **Start monitoring**. The portable app saves these changes in this Win
 application data. It creates its own linked session on each PC. If you retire a PC, unlink
 that device in WhatsApp. Never copy the session folder.
 
-For automatic mouse input in version 0.4.0, stop monitoring, select **Trigger action → Left
+For automatic mouse input, stop monitoring, select **Trigger action → Left
 click** and choose the screen on this PC. Enter X and Y in pixels from its top-left corner.
 **Save & preview** shows a crosshair without clicking. Check the target sender and put
 a safe test window at the selected position before choosing **Start click monitoring**.

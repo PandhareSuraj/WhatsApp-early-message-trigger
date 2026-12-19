@@ -192,6 +192,18 @@ Project matching rules:
 
 ## 11. Authentication persistence and connection recovery
 
+The Windows portable entry point in `src/desktop/entry.ts` selects local application
+storage before Electron opens the panel. `windows-profile.ts` wraps the local profile
+key using the current Windows account and computer. `private-files.ts` authenticates
+each encrypted record and writes it through a temporary file followed by rename.
+`portable.ts` separates user settings from a replaceable session key. `local-auth.ts`
+implements Baileys' AuthenticationState with BufferJSON serialization and separate
+encrypted key records. First-run pairing attaches no detector. The monitor starts only
+after configuration. A 401 retires the local session after the previous socket has
+stopped. A 440 connection replacement leaves the stored login alone.
+
+The source CLI and development desktop use the following Baileys helper.
+
 `packages/baileys/src/Utils/use-multi-file-auth-state.ts:86` defines
 `useMultiFileAuthState`. The implementation uses async file I/O, per-path mutexes, temp-file
 plus rename writes, backup rotation, and corruption recovery. Its own source warns not to share

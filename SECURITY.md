@@ -11,6 +11,22 @@
 - Stop monitoring with Ctrl+C in the CLI or Stop monitoring in the desktop control panel.
 - Do not use one auth directory from multiple processes.
 
+## Local Windows profiles in the portable EXE
+
+Starting with v0.4.1, the packaged app uses local Windows application data. Both the Windows
+user and the machine must unlock the profile key. The app protects that key with two layers
+of [Windows DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata).
+The app encrypts settings, credentials and Signal records with AES-256-GCM. An unrecognized
+profile key starts a new profile. There is no plaintext fallback or import from Roaming.
+The EXE contains the example settings and a sample icon. Exported CSVs are ordinary files
+and can contain phone numbers. Keep them private.
+
+Older versions and source runs can leave plaintext files in their original locations.
+This update leaves those files in place and does not revoke existing WhatsApp links.
+If an older login may have been copied, review Linked devices on the receiving phone and
+unlink the affected entry. A fresh link is independent of existing links. Local protection
+cannot protect against other software running with the same Windows user's access.
+
 ## Automatic mouse input
 
 Only enable **Left click** for a trusted sender and a harmless target. Window contents can

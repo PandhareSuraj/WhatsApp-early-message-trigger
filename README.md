@@ -6,18 +6,18 @@ a 1,024-byte envelope image for three seconds. You can also print `MESSAGE DETEC
 
 ## Run the portable Windows app
 
-[Download v0.4.0 for Windows 10/11 x64](https://github.com/PandhareSuraj/WhatsApp-early-message-trigger/releases/download/v0.4.0/WhatsApp-Trigger-Portable.exe)
-or see the [release notes and checksum](https://github.com/PandhareSuraj/WhatsApp-early-message-trigger/releases/tag/v0.4.0).
+[Download v0.4.1 for Windows 10/11 x64](https://github.com/PandhareSuraj/WhatsApp-early-message-trigger/releases/download/v0.4.1/WhatsApp-Trigger-Portable.exe)
+or see the [release notes and checksum](https://github.com/PandhareSuraj/WhatsApp-early-message-trigger/releases/tag/v0.4.1).
 The portable EXE includes its runtime and alert image. No Node.js installation or PowerShell is required.
 
-1. Open the EXE. On a new PC, select **Stop monitoring** and replace the sample sender under
-   **Sender and action settings** with the full number including country code, digits only.
-2. Select **Text**, **Image** or **Left click**. For a click, select the screen, set X and Y,
-   and use **Save & preview** to check where the click will land.
-3. Start monitoring. On the receiving phone, open WhatsApp → **Linked devices → Link a device**
-   and scan the QR code when prompted. Keep the app open or minimized.
+1. Close earlier versions and open the new EXE. Scan the fresh QR using **WhatsApp → Linked
+   devices → Link a device** on the receiving phone. Keep the QR private.
+2. After linking, enter the sender number with the country code under **Sender and action settings**.
+   Select **Text**, **Image** or **Left click**. For clicks, select a screen and use **Save & preview**.
+3. Choose **Start monitoring** or **Start click monitoring**. Keep the app open or minimized.
 
-Each PC has its own settings and linked session. See [second-PC setup](SECOND-PC-SETUP.md) for details.
+Version 0.4.1 starts fresh on each PC, even when upgrading from v0.4.0. It leaves older
+profiles untouched. The next launch on the same PC and Windows user reuses the new profile. See [second-PC setup](SECOND-PC-SETUP.md) for details.
 
 ## Status
 
@@ -95,9 +95,10 @@ The window provides connection state, target number, standard/experimental selec
 image popup selection, start, stop, test, detection count, latest latency, and report export.
 The popup window is created once, kept hidden, and shown without focus when triggered.
 
-In the portable app, each Windows user has a private profile in the `portable` subfolder of
-Electron's user-data directory. To save a change, stop monitoring, edit the settings, then
-click **Start monitoring**. Each launch reuses the saved settings and linked session.
+The Windows EXE uses a device-bound profile in `%LOCALAPPDATA%\WhatsAppTriggerEngineLocal`.
+After a logout, choose **Link this PC** to request a new QR. Replacing a local login
+requires confirmation when the app has a saved session. This keeps the local sender and
+position settings. Unlink retired sessions from your phone's **Linked devices** list.
 
 ### Position an alert
 
@@ -147,9 +148,9 @@ but visibly falls back to `standard` until the version-locked internal hook pass
 parity testing. Image files must be PNG/WebP and no larger than 1024 bytes by default.
 
 Do not run two processes against one `auth/` directory. Do not share session files, QR codes,
-or detection logs. The Windows packaging command uses the sender from your local `config.json`
-and the standard image settings from `config.example.json`. The sender is readable inside the
-EXE. Distribute your personal build only to trusted recipients.
+or detection logs. The Windows build reads only the neutral `config.example.json` template
+for its initial defaults. It never imports a developer profile or an older roaming login.
+The source CLI and development desktop continue to use the paths in your local `config.json`.
 
 ## Commands
 
@@ -159,6 +160,7 @@ EXE. Distribute your personal build only to trusted recipients.
 - `npm test` — automated synthetic tests
 - `npm run check` — type-check and tests
 - `npm run desktop` — build and launch Electron
+- `npm run test:profile` — check Windows profile isolation and relinking offline
 - `npm run package:windows` — create `release/portable/WhatsApp-Trigger-Portable.exe` on Windows x64
 
 See [ARCHITECTURE.md](ARCHITECTURE.md), [PERFORMANCE.md](PERFORMANCE.md),

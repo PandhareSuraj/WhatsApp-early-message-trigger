@@ -116,11 +116,35 @@ describe('WhatsApp connection lifecycle', () => {
 
 	it('tracks open state and terminal logout state', async () => {
 		const fixture = makeFixture()
+		const onStatus = vi.fn()
+		fixture.connection.on('status', onStatus)
 		await fixture.connection.start()
 		fixture.ev.emit('connection.update', { connection: 'open' })
 		expect(fixture.connection.status).toBe('open')
 		const error = Object.assign(new Error('logged out'), { output: { statusCode: 401 } })
 		fixture.ev.emit('connection.update', { connection: 'close', lastDisconnect: { error, date: new Date() } })
 		expect(fixture.connection.status).toBe('logged-out')
+		expect(onStatus).toHaveBeenLastCalledWith(expect.objectContaining({ statusCode: 401 }))
+	})
+
+	it('forwards a fresh pairing QR and distinguishes a replaced connection from a revoked login', async () => {
+		const ev = new FakeEvents()
+		const showQr = vi.fn()
+		const connection = new WhatsAppConnection(config, 'unused', {
+			showQr,
+			authLoader: async () => ({ state: {} as AuthenticationState, saveCreds: async () => undefined }),
+			socketFactory: () => ({ ev, connect: async () => undefined, disconnect: async () => undefined,
+				destroy: async () => undefined, logout: async () => undefined })
+		})
+		const onStatus = vi.fn()
+		connection.on('status', onStatus)
+		await connection.start()
+		ev.emit('connection.update', { qr: 'synthetic' })
+		expect(showQr).toHaveBeenCalledWith('synthetic')
+		ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: { statusCode: 440 }, date: new Date() } })
+		expect(onStatus).toHaveBeenLastCalledWith(expect.objectContaining({ statusCode: 440 }))
+		await connection.stop()
+		ev.emit('connection.update', { qr: 'late' })
+		expect(showQr).toHaveBeenCalledTimes(1)
 	})
 })

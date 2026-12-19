@@ -2,13 +2,13 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { loadConfig } from '../dist/src/config.js'
 import { readTriggerImage } from '../dist/src/triggers/image.js'
 
-// Only include the chosen sender. Never embed a session, API endpoint, or local path.
-const { config: local } = await loadConfig()
+// Every build starts with neutral defaults. Never read the developer's config or profile.
 const { config: portable } = await loadConfig('config.example.json')
-if (local.whatsapp.targetNumber === portable.whatsapp.targetNumber) {
-  throw new Error('Set the actual sender in config.json before building a personal EXE.')
+if (portable.whatsapp.targetNumber !== '12025550123' || portable.trigger.type !== 'image' ||
+    portable.trigger.imagePath !== 'assets/trigger.png' || portable.trigger.apiEndpoint ||
+    portable.trigger.clickPosition || portable.trigger.popupPosition) {
+  throw new Error('Restore the neutral example configuration before packaging.')
 }
-portable.whatsapp.targetNumber = local.whatsapp.targetNumber
 await readTriggerImage(portable.trigger.imagePath, portable.trigger.maxImageBytes)
 await mkdir('dist/portable', { recursive: true })
 await writeFile('dist/portable/config.json', JSON.stringify(portable, null, 2))

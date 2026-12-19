@@ -6,6 +6,7 @@ let displays = []
 let savedPosition
 let savedClickPosition
 let locked = false
+let linking = false
 const positionForm = byId('positionForm')
 const xField = byId('popupX')
 const yField = byId('popupY')
@@ -92,7 +93,11 @@ byId('triggerType').addEventListener('change', () => {
   lockSettings(false)
   byId('message').textContent = isClick() ? 'Click disabled until you start monitoring' : 'Ready to start monitoring'
 })
-byId('targetNumber').addEventListener('input', () => { byId('target').textContent = '+' + byId('targetNumber').value.replace(/\D/g, '') })
+function renderTarget() {
+  const number = byId('targetNumber').value.replace(/\D/g, '')
+  byId('target').textContent = number ? '+' + number : 'Not configured'
+}
+byId('targetNumber').addEventListener('input', renderTarget)
 byId('popupDurationMs').addEventListener('input', drawPosition)
 byId('display').addEventListener('change', () => { setPosition(); edited() })
 byId('center').addEventListener('click', () => {
@@ -142,14 +147,42 @@ function lockSettings(value) {
   document.querySelectorAll('#options input,#options select,#start,#triggerType').forEach(el => {
     el.disabled = locked || el.parentElement.hidden
   })
-  document.querySelectorAll('#positionForm input,#positionForm button,#display').forEach(el => { el.disabled = locked && isClick() })
+  document.querySelectorAll('#positionForm input,#positionForm button,#display').forEach(el => { el.disabled = locked && (isClick() || linking) })
   drawPosition()
   byId('start').hidden = locked
+  byId('link').hidden = locked
+  byId('positionForm').hidden = linking
+  byId('options').hidden = linking
+  byId('clickWarning').hidden = linking || !isClick()
+  byId('test').hidden = linking
   byId('stop').hidden = !locked
   byId('hint').hidden = !locked
   byId('options').open = !locked
-  byId('target').textContent = '+' + byId('targetNumber').value.replace(/\D/g, '')
+  renderTarget()
 }
+
+async function linkThisPc() {
+  if (locked || linking) return
+  linking = true
+  lockSettings(true)
+  byId('test').disabled = true
+  byId('stop').disabled = true
+  byId('stop').textContent = 'Cancel linking'
+  try {
+    if (await bridge.link()) return
+  } catch (error) { showError(error) }
+  finally { byId('stop').disabled = false }
+  finishLink()
+}
+
+function finishLink() {
+  linking = false
+  byId('test').disabled = false
+  byId('stop').textContent = 'Stop monitoring'
+  lockSettings(false)
+}
+
+byId('link').addEventListener('click', linkThisPc)
 
 if (!bridge) {
   form.querySelectorAll('button').forEach(el => { el.disabled = true })
@@ -157,7 +190,8 @@ if (!bridge) {
 } else {
   bridge.onStatus(renderStatus)
   bridge.onDisplays(updateDisplays)
-  bridge.settings().then(({ settings, autoStart, displays, position, clickPosition }) => {
+  bridge.settings().then(({ settings, autoStart, displays, position, clickPosition, localProfile, firstLink }) => {
+    byId('localProfile').hidden = !localProfile
     for (const [key, value] of Object.entries(settings)) byId(key).value = value
     savedPosition = position
     savedClickPosition = clickPosition
@@ -166,7 +200,8 @@ if (!bridge) {
     byId('test').disabled = false
     byId('message').textContent = isClick() ? 'Click disabled until you start monitoring' :
       autoStart ? 'Preparing the popup…' : 'Ready to start monitoring'
-    if (autoStart) form.requestSubmit()
+    if (firstLink) void linkThisPc()
+    else if (autoStart) form.requestSubmit()
   }).catch(showError)
 }
 
@@ -214,8 +249,13 @@ byId('export').addEventListener('click', async () => {
 function renderStatus(status) {
   byId('connection').textContent = status.connection
   byId('connection').dataset.state = status.connection
-  if (status.connection === 'stopped') lockSettings(false)
-  byId('stopKey').hidden = !isClick() || !locked
+  if (status.connection === 'stopped' || status.linked) finishLink()
+  if (status.connection === 'stopped') byId('link').textContent = 'Link this PC'
+  if (status.linked) {
+    byId('link').textContent = 'Link again'
+    byId('targetNumber').focus()
+  }
+  byId('stopKey').hidden = !isClick() || !locked || linking
   byId('stopKey').textContent = status.stopShortcut ? 'Press Ctrl + Shift + F8 anywhere to stop click monitoring.' :
     'Keyboard shortcut unavailable. Use Stop monitoring here.'
   byId('monitoring').textContent = status.monitoring ? 'yes' : 'no'

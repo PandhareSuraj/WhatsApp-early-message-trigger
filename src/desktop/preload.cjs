@@ -13,6 +13,7 @@ if (location.pathname.endsWith('/popup.html')) {
   })
 } else contextBridge.exposeInMainWorld('triggerDesktop', {
   settings: () => ipcRenderer.invoke('monitor:settings'),
+  link: () => ipcRenderer.invoke('monitor:link'),
   start: settings => ipcRenderer.invoke('monitor:start', settings),
   stop: () => ipcRenderer.invoke('monitor:stop'),
   test: settings => ipcRenderer.invoke('trigger:test', settings),

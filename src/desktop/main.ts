@@ -1,6 +1,6 @@
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { WASocket } from 'baileys'
+import { DisconnectReason, type WASocket } from 'baileys'
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, powerMonitor, screen } from 'electron'
 import QRCode from 'qrcode'
 import { configSchema, loadConfig, normalizePhoneNumber, popupPositionSchema, resolveConfigPath, type AppConfig, type PopupPosition } from '../config.js'
@@ -9,8 +9,8 @@ import { WhatsAppTriggerEngine } from '../core/engine.js'
 import { AlertPopup, displayOptions } from './alert-popup.js'
 import { PerformanceReporter } from '../performance/reporter.js'
 import { TriggerEngine } from '../triggers/trigger-engine.js'
-import { WhatsAppConnection } from '../whatsapp/connection.js'
-import { preparePortableProfile, savePortableSettings, saveSettingsFile } from './portable.js'
+import { WhatsAppConnection, type ConnectionStatusEvent } from '../whatsapp/connection.js'
+import { preparePortableProfile, type PortableProfile, saveSettingsFile } from './portable.js'
 
 interface DesktopSettings {
 	targetNumber: string
@@ -25,6 +25,7 @@ interface DesktopSettings {
 interface DesktopStatus {
 	connection: string
 	monitoring: boolean
+	linked?: boolean
 	stopShortcut?: boolean
 	lastDetection?: string
 	triggerCount: number
@@ -39,8 +40,10 @@ const developmentDirectory = resolve(sourceDirectory, '../../..')
 const applicationDirectory = app.isPackaged ? projectDirectory : developmentDirectory
 const preloadPath = join(applicationDirectory, 'src/desktop/preload.cjs')
 const htmlDirectory = join(applicationDirectory, 'src/desktop')
-const primary = !app.isPackaged || app.requestSingleInstanceLock()
-if (!primary) app.quit()
+let profile: PortableProfile | undefined
+let firstLink = false
+let pairingOnly = false
+let expired = false
 
 let controlWindow: BrowserWindow | undefined
 let popup: AlertPopup
@@ -108,7 +111,7 @@ let busy = false
 
 function desktopSettings(): DesktopSettings {
 	return {
-		targetNumber: config.whatsapp.targetNumber,
+		targetNumber: profile?.sampleNumber === config.whatsapp.targetNumber ? '' : config.whatsapp.targetNumber,
 		triggerText: config.trigger.text,
 		triggerType: config.trigger.type === 'click' || config.trigger.type === 'image' ? config.trigger.type : 'text',
 		detectionMode: config.detection.mode,
@@ -134,21 +137,30 @@ function validateSettings(settings: DesktopSettings): AppConfig {
 	})
 }
 
+function preparePopup(trigger: AppConfig['trigger']) {
+	return popup.prepare(profile ? { ...trigger, imagePath: profile.imagePath(trigger.imagePath) } : trigger)
+}
+
+function persist(settings: AppConfig) {
+	return profile ? profile.save(settings) : saveSettingsFile(settingsPath, settings)
+}
+
 function disarmClick(reason: string) {
 	layoutRevision++
 	preview.hide()
-	if (connection && config.trigger.type === 'click') void stopMonitoring(reason)
+	if (connection && !pairingOnly && config.trigger.type === 'click') void stopMonitoring(reason)
 }
 
 let stopping: Promise<void> | undefined
-function stopMonitoring(reason?: string): Promise<void> {
-	stopping ??= disconnect(reason).finally(() => { stopping = undefined })
+function stopMonitoring(reason?: string, silent = false): Promise<void> {
+	stopping ??= disconnect(reason, silent).finally(() => { stopping = undefined })
 	return stopping
 }
 
-async function disconnect(reason?: string): Promise<void> {
+async function disconnect(reason: string | undefined, silent: boolean): Promise<void> {
 	const previous = connection
 	connection = undefined
+	pairingOnly = false
 	if (status.stopShortcut) globalShortcut.unregister(stopShortcut)
 	status.stopShortcut = false
 	preview.hide()
@@ -156,8 +168,17 @@ async function disconnect(reason?: string): Promise<void> {
 	engine = undefined
 	await stopped
 	await previous?.stop()
+	if (expired && profile) {
+		try {
+			await profile.newSession()
+			firstLink = true
+			expired = false
+		} catch {
+			reason = 'Could not reset the expired login. Check disk access and link this PC again.'
+		}
+	}
 	popup.hide()
-	sendStatus({ monitoring: false, connection: 'stopped', qrDataUrl: undefined, message: reason })
+	if (!silent) sendStatus({ monitoring: false, linked: false, connection: 'stopped', qrDataUrl: undefined, message: reason })
 }
 
 async function startMonitoring(runConfig: AppConfig) {
@@ -166,12 +187,13 @@ async function startMonitoring(runConfig: AppConfig) {
 	const revision = layoutRevision
 	preview.hide()
 	popup.hide()
+	let owner: WhatsAppConnection
 	const action = click
 		? await prepareClick(selected.clickPosition, () => revision === layoutRevision && connection === owner && owner.status === 'open')
 		: { name: selected.type, execute: () => popup.show(selected.popupDurationMs) }
-	if (!click) await popup.prepare(selected)
-	if (app.isPackaged && JSON.stringify(runConfig) !== JSON.stringify(config)) {
-		await savePortableSettings(baseDirectory, runConfig)
+	if (!click) await preparePopup(selected)
+	if (profile && JSON.stringify(runConfig) !== JSON.stringify(config)) {
+		await profile.save(runConfig)
 	}
 	config = runConfig
 	if (click && (revision !== layoutRevision || !controlWindow)) throw new Error('Review the click position and start again.')
@@ -193,7 +215,14 @@ async function startMonitoring(runConfig: AppConfig) {
 	})
 	const activeEngine = new WhatsAppTriggerEngine(runConfig, trigger)
 	engine = activeEngine
+	owner = connect(runConfig, readyMessage, activeEngine)
+}
+
+function connect(runConfig: AppConfig, readyMessage: string, activeEngine?: WhatsAppTriggerEngine) {
+	pairingOnly = !activeEngine
+	const click = !!activeEngine && runConfig.trigger.type === 'click'
 	const owner = new WhatsAppConnection(runConfig, baseDirectory, {
+		...(profile ? { authLoader: profile.authLoader } : {}),
 		showQr: value => {
 			void QRCode.toDataURL(value, { margin: 3, width: 256 }).then(
 				qrDataUrl => {
@@ -211,40 +240,84 @@ async function startMonitoring(runConfig: AppConfig) {
 			status.stopShortcut = false
 		}
 	}
-	owner.on('status', event => {
+	owner.on('status', (event: ConnectionStatusEvent) => {
 		if (connection !== owner) return
+		if (event.status === 'logged-out') {
+			expired = event.statusCode === DisconnectReason.loggedOut
+			const message = expired ? 'This PC was logged out. Link this PC again with a fresh QR code.' :
+				event.statusCode === DisconnectReason.connectionReplaced ? 'Connection replaced. Close any other copy of the app and retry.' :
+				event.statusCode === DisconnectReason.forbidden ? 'WhatsApp refused this connection. Check account access.' :
+				'WhatsApp could not use this session. Try linking this PC again.'
+			void stopMonitoring(message)
+			return
+		}
 		const ready = event.status === 'open'
 		sendStatus({
-			connection: event.status, monitoring: ready, qrDataUrl: undefined,
+			connection: event.status, monitoring: ready && !!activeEngine, linked: false, qrDataUrl: undefined,
 			message: ready ? readyMessage
-				: event.status === 'logged-out' ? 'This device was logged out. Link this PC again.'
 				: event.status === 'closed' ? 'Connection interrupted' : 'Connecting to WhatsApp…'
 		})
 	})
 	owner.on('error', () => { if (connection === owner) sendStatus({ message: 'WhatsApp session error' }) })
 	// A QR scan can take minutes. Keep Stop and Test available during that wait.
-	void owner.start(socket => activeEngine.start(socket as WASocket)).catch(async () => {
+	void owner.start(activeEngine ? socket => activeEngine.start(socket as WASocket) : undefined).then(() => {
 		if (connection !== owner) return
-		const loggedOut = owner.status === 'logged-out'
-		await stopMonitoring()
-		sendStatus({ message: loggedOut ? 'Session expired. Link this PC again.' : 'Could not connect. Check your internet and click Start monitoring to retry.' })
+		firstLink = false
+		if (!activeEngine) sendStatus({ message: 'Linked to this PC. Enter the target number, then start monitoring.', linked: true })
+	}).catch(() => {
+		if (connection !== owner) return
+		void stopMonitoring('Could not connect. Check your internet or link this PC again.')
 	})
+	return owner
 }
+
+ipcMain.handle('monitor:link', async event => {
+	if (!profile || !controlWindow || event.sender !== controlWindow.webContents) throw new Error('Use the Windows control panel.')
+	if (busy || (connection && !pairingOnly) || stopping) throw new Error('Stop monitoring before linking.')
+	busy = true
+	try {
+		if (!firstLink && !expired) {
+			const result = await dialog.showMessageBox(controlWindow, {
+				type: 'question', buttons: ['Cancel', 'Link again'], defaultId: 0, cancelId: 0,
+				message: 'Replace the saved login on this PC?',
+				detail: 'You will need to scan a new QR code. Your settings will stay here. Other PCs will remain linked.'
+			})
+			if (result.response !== 1) return false
+		}
+		if (pairingOnly) await stopMonitoring(undefined, true)
+		if (!firstLink || expired) await profile.newSession()
+		expired = false
+		firstLink = true
+		connect(config, 'Finishing setup on this PC…')
+		return true
+	} finally {
+		busy = false
+	}
+})
 
 ipcMain.handle('monitor:settings', () => ({
 	settings: desktopSettings(),
 	displays: displayOptions(),
 	position: config.trigger.popupPosition,
 	clickPosition: config.trigger.clickPosition,
-	autoStart: config.trigger.type !== 'click' && (app.isPackaged || process.argv.includes('--monitor'))
+	localProfile: !!profile,
+	firstLink,
+	autoStart: !firstLink && config.whatsapp.targetNumber !== profile?.sampleNumber &&
+		config.trigger.type !== 'click' && (app.isPackaged || process.argv.includes('--monitor'))
 }))
 
 ipcMain.handle('monitor:start', async (event, input: DesktopSettings) => {
 	if (event.sender !== controlWindow?.webContents) throw new Error('Start from the control panel.')
-	if (busy || connection || stopping) throw new Error('Stop the existing monitor first.')
+	if (busy || (connection && !pairingOnly) || stopping) throw new Error('Stop the existing monitor first.')
 	busy = true
 	try {
-		await startMonitoring(validateSettings(input))
+		const selected = validateSettings(input)
+		if (pairingOnly) await stopMonitoring(undefined, true)
+		if (profile && expired) {
+			await profile.newSession()
+			expired = false
+		}
+		await startMonitoring(selected)
 		return status
 	} finally {
 		busy = false
@@ -266,13 +339,13 @@ ipcMain.handle('trigger:test', async (event, input: DesktopSettings) => {
 	if (event.sender !== controlWindow?.webContents || busy) throw new Error('Wait for the current action to finish.')
 	busy = true
 	try {
-		const selected = connection ? config.trigger : validateSettings(input).trigger
+		const selected = connection && !pairingOnly ? config.trigger : validateSettings(input).trigger
 		if (selected.type === 'click') {
 			await preview.show(htmlDirectory, selected.clickPosition)
 			return true
 		}
 		preview.hide()
-		if (!connection) await popup.prepare(selected)
+		if (!connection || pairingOnly) await preparePopup(selected)
 		popup.show(selected.popupDurationMs)
 		return true
 	} finally {
@@ -286,25 +359,25 @@ ipcMain.handle('popup:position', async (event, input: DesktopSettings, requested
 	if (!screen.getAllDisplays().some(d => d.id === position.displayId)) throw new Error('Select an available screen.')
 	busy = true
 	try {
-		const selected = connection ? config.trigger : validateSettings(input).trigger
+		const selected = connection && !pairingOnly ? config.trigger : validateSettings(input).trigger
 		if (selected.type === 'click') {
-			if (connection) throw new Error('Stop monitoring before moving the click position.')
+			if (connection && !pairingOnly) throw new Error('Stop monitoring before moving the click position.')
 			resolveClick(position)
 			const stored = app.isPackaged ? config : (await loadConfig(settingsPath)).config
-			await saveSettingsFile(settingsPath, { ...stored, trigger: { ...stored.trigger, clickPosition: position } })
+			await persist({ ...stored, trigger: { ...stored.trigger, clickPosition: position } })
 			config = { ...config, trigger: { ...config.trigger, clickPosition: position } }
 			await preview.show(htmlDirectory, position)
 			return position
 		}
 		preview.hide()
-		if (!connection) await popup.prepare(selected)
+		if (!connection || pairingOnly) await preparePopup(selected)
 		const actual = popup.position(position)
 		const updated = { ...config, trigger: { ...config.trigger, popupPosition: actual } }
 		try {
 			const stored = app.isPackaged ? config : (await loadConfig(settingsPath)).config
-			await saveSettingsFile(settingsPath, { ...stored, trigger: { ...stored.trigger, popupPosition: actual } })
+			await persist({ ...stored, trigger: { ...stored.trigger, popupPosition: actual } })
 		} catch (error) {
-			await popup.prepare(config.trigger)
+			await preparePopup(config.trigger)
 			throw error
 		}
 		config = updated
@@ -320,21 +393,33 @@ ipcMain.handle('report:export', async () => {
 	return performance.exportCsv(resolveConfigPath(baseDirectory, config.performance.logDirectory))
 })
 
-// Electron must finish loading this ES module before it can signal ready.
-void app.whenReady().then(async () => {
-	if (!primary) return
-	const configArg = process.argv.find(arg => arg.startsWith('--monitor-config='))
-	const configPath = app.isPackaged
-		? await preparePortableProfile(projectDirectory, app.getPath('userData'))
-		: configArg ? resolve(configArg.slice('--monitor-config='.length)) : join(developmentDirectory, 'config.json')
-	const loaded = await loadConfig(configPath)
-	settingsPath = configPath
-	config = loaded.config
-	baseDirectory = loaded.baseDirectory
+async function boot() {
+	if (app.isPackaged) {
+		const { windowsProtection } = await import('./windows-profile.js')
+		const root = app.getPath('userData')
+		if (!app.requestSingleInstanceLock()) {
+			app.quit()
+			return
+		}
+		await app.whenReady()
+		profile = await preparePortableProfile(projectDirectory, root, windowsProtection)
+		config = profile.config
+		baseDirectory = profile.baseDirectory
+		firstLink = !(await profile.hasSession())
+	} else {
+		await app.whenReady()
+		const configArg = process.argv.find(arg => arg.startsWith('--monitor-config='))
+		settingsPath = configArg ? resolve(configArg.slice('--monitor-config='.length)) : join(developmentDirectory, 'config.json')
+		const loaded = await loadConfig(settingsPath)
+		config = loaded.config
+		baseDirectory = loaded.baseDirectory
+	}
 	await createWindows()
 	process.stdout.write('Electron main: control panel created\n')
-}).catch(() => {
-	dialog.showErrorBox('WhatsApp Trigger Engine', 'Could not open the app. Check your settings and write access to ' + app.getPath('userData'))
+}
+
+void boot().catch(() => {
+	dialog.showErrorBox('WhatsApp Trigger Engine', 'Could not open the local profile. Check Windows permissions and disk space.')
 	app.exit(1)
 })
 
