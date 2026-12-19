@@ -1,6 +1,6 @@
 {
   "name": "whatsapp-trigger-engine",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "private": true,
   "type": "module",
   "description": "Low-latency, sender-verified WhatsApp incoming-message trigger engine",
@@ -17,6 +17,7 @@
     "check": "npm run typecheck && npm test",
     "desktop": "npm run build && electron dist/src/desktop/main.js",
     "test:popup": "npm run build && electron scripts/check-popup.mjs",
+    "test:preview": "npm run build && electron scripts/check-preview.mjs",
     "test:click": "npm run build && electron scripts/check-click.mjs",
     "test:controls": "npm run build && electron scripts/check-controls.mjs",
     "test:profile": "npm run build && node scripts/prepare-portable.mjs && node scripts/check-profile.mjs",

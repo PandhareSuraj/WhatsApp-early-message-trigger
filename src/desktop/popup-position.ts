@@ -54,6 +54,17 @@ export function clickLayout(displays: PopupDisplay[], position: PopupPosition | 
 	return { display, x, y }
 }
 
+// screenToDipPoint can return fractions at 125% or 150%. Electron requires
+// integer window coordinates and otherwise silently centers the preview.
+export function previewBounds(bounds: Rectangle, dip: { x: number; y: number }): Rectangle {
+	const size = 96
+	return {
+		x: clamp(Math.round(dip.x) - size / 2, bounds.x, bounds.x + bounds.width - size),
+		y: clamp(Math.round(dip.y) - size / 2, bounds.y, bounds.y + bounds.height - size),
+		width: size, height: size
+	}
+}
+
 export function popupLayout(displays: PopupDisplay[], primary: PopupDisplay, kind: PopupKind, requested?: PopupPosition) {
 	const selected = displays.find(d => d.id === requested?.displayId)
 	const display = selected ?? primary

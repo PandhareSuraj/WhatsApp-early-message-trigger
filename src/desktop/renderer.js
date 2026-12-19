@@ -125,7 +125,7 @@ positionForm.addEventListener('submit', async event => {
     if (click) savedClickPosition = saved
     else savedPosition = saved
     setPosition(saved)
-    note('Saved · X ' + saved.x + ' px, Y ' + saved.y + ' px · Preview only')
+    note('Saved · X ' + saved.x + ' px, Y ' + saved.y + ' px · ' + (click ? '5-second crosshair · no click sent' : 'Preview only'))
   } catch (error) { note(error.message, true) }
   finally {
     byId('applyPosition').disabled = locked && isClick()
@@ -235,10 +235,12 @@ byId('stop').addEventListener('click', async () => {
 })
 byId('test').addEventListener('click', async () => {
   if (isClick() && !locked && !positionForm.reportValidity()) return
+  const input = settings()
   try {
-    await bridge.test(settings())
-    if (byId('pairing').hidden) byId('message').textContent = isClick() ?
-      'Preview only · no click sent' : 'Local ' + popupKind() + ' preview · count unchanged'
+    await bridge.test(input)
+    if (byId('pairing').hidden) byId('message').textContent = input.clickPosition ?
+      '5-second crosshair at X ' + input.clickPosition.x + ', Y ' + input.clickPosition.y + ' · no click sent' :
+      'Local ' + input.triggerType + ' preview · count unchanged'
   } catch (error) { showError(error) }
 })
 byId('export').addEventListener('click', async () => {

@@ -47,7 +47,10 @@ async function check() {
       const r = document.getElementById("point").getBoundingClientRect()
       return {x:r.left+r.width/2, y:r.top+r.height/2}
     })()`)
-    const corner = screen.dipToScreenPoint(mark.getContentBounds())
+    const rect = Buffer.alloc(16)
+    const getRect = koffi.load('user32.dll').func('int __stdcall GetWindowRect(uintptr_t, _Out_ void *)')
+    assert(getRect(mark.getNativeWindowHandle().readBigUInt64LE(), rect))
+    const corner = { x: rect.readInt32LE(0), y: rect.readInt32LE(4) }
     for (const axis of ['x', 'y']) assert(Math.abs(corner[axis] + center[axis] * display.scaleFactor - screenPoint[axis]) < 1)
     preview.hide()
     const hits = () => win.webContents.executeJavaScript('window.hits')

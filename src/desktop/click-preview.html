@@ -5,11 +5,13 @@
 <title>Click position preview</title>
 <style>
   body { margin: 0; overflow: hidden; }
-  #point { position: absolute; transform: translate(-50%,-50%); width: 30px; height: 30px;
-    border: 3px solid #5cffc9; border-radius: 50%; box-shadow: 0 0 0 2px #092128, inset 0 0 0 2px #092128; }
-  #point::before, #point::after { content: ''; position: absolute; top: 50%; left: 50%; width: 48px;
-    height: 2px; background: #5cffc9; box-shadow: 0 0 0 1px #092128; transform: translate(-50%,-50%); }
+  #point { position: absolute; transform: translate(-50%,-50%); width: 42px; height: 42px;
+    border: 4px solid #5cffc9; border-radius: 50%; box-shadow: 0 0 0 2px #092128, 0 0 0 3px #fff, inset 0 0 0 2px #092128; }
+  #point::before, #point::after { content: ''; position: absolute; top: 50%; left: 50%; width: 72px;
+    height: 3px; background: #5cffc9; box-shadow: 0 0 0 1px #092128; transform: translate(-50%,-50%); }
   #point::after { transform: translate(-50%,-50%) rotate(90deg); }
+  #point span { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+    z-index: 1; width: 5px; height: 5px; border-radius: 50%; background: #ffdb49; box-shadow: 0 0 0 2px #092128; }
 </style>
-<div id="point"></div>
+<div id="point"><span></span></div>
 </html>

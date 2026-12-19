@@ -4,10 +4,11 @@ The example settings watch incoming direct messages from one sender. Link the ac
 
 ## Use the single EXE on Windows 10/11 x64
 
-1. [Download WhatsApp-Trigger-Portable.exe v0.4.1](https://github.com/PandhareSuraj/WhatsApp-early-message-trigger/releases/download/v0.4.1/WhatsApp-Trigger-Portable.exe)
+1. [Download WhatsApp-Trigger-Portable.exe v0.4.2](https://github.com/PandhareSuraj/WhatsApp-early-message-trigger/releases/download/v0.4.2/WhatsApp-Trigger-Portable.exe)
    on the new PC. It includes the runtime and alert image. No Node.js installation or PowerShell is needed.
-2. Close any older version and open the downloaded file. The first launch of v0.4.1 starts
-   a new profile. It shows **Not configured** and requests a fresh QR code for this PC.
+2. Close any older version and open the downloaded file. On a new PC, the app starts with
+   **Not configured** and requests a fresh QR. If you have already linked v0.4.1 on this PC,
+   v0.4.2 keeps your local login and settings. Skip the QR step if already linked.
 3. On the phone that receives messages, open WhatsApp → **Linked devices → Link a device**.
    Scan the new PC's QR privately. Linking alone does not enable any triggers.
 4. Enter the sender's full phone number with country code, digits only. Choose **Image** or
@@ -41,7 +42,8 @@ that device in WhatsApp. Never copy the session folder.
 
 For automatic mouse input, stop monitoring, select **Trigger action → Left
 click** and choose the screen on this PC. Enter X and Y in pixels from its top-left corner.
-**Save & preview** shows a crosshair without clicking. Check the target sender and put
+**Preview point** shows a green crosshair with a yellow center for five seconds.
+**Save & preview** also saves the coordinates. Check the target sender and put
 a safe test window at the selected position before choosing **Start click monitoring**.
 Every matching direct message moves the pointer and clicks the window at that point.
 Use **Stop monitoring** or the displayed **Ctrl+Shift+F8** shortcut to stop. Click mode

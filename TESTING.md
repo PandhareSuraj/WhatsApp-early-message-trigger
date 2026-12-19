@@ -13,7 +13,7 @@ direct message from an authorized test sender while the control panel is minimiz
 Use `npm.cmd run test:profile` on Windows x64. The test opens a temporary profile and
 exercises Windows user and machine protection with a simulated connection. It checks
 first-run linking, an empty target, explicit Start, logout, connection replacement,
-cancel and relink. Pass `-- release/v0.4.1/win-unpacked/resources/app.asar` to check
+cancel and relink. Pass `-- release/v0.4.2/win-unpacked/resources/app.asar` to check
 the bundled files. The synthetic portable tests simulate a full folder copy with an
 independent device identity and verify that no earlier settings or keys are loaded.
 
@@ -27,13 +27,17 @@ in WhatsApp. Never copy real credential files for a test.
 Use an unlocked Windows x64 desktop. Keep the test window unobstructed and release the
 mouse buttons and modifier keys. No WhatsApp session is used for these checks.
 
+- `npm.cmd run test:preview` uses an unobstructed test window and samples the pixel at
+  X 614, Y 493 on the primary display. It checks the yellow center, focus and automatic
+  dismissal. It sends no mouse input. The default simulated scale is 125%. You can
+  set `TEST_PREVIEW_SCALE` to `1` or `1.5` to repeat at 100% or 150%.
 - `npm.cmd run test:controls` exercises the panel against a temporary configuration and
   offline connection. It checks manual startup, range validation, independent saved
   positions, preview, locked fields, display change and Stop.
 - `npm.cmd run test:click` sends **one real left click** to a temporary test window.
   It checks foreground focus and window ownership at the pixel before dispatch. It verifies
   the preview, the resulting mouse event, its coordinates and duplicate rejection.
-  To check a packaged build, append `-- release/v0.4.0/win-unpacked/resources/app.asar`.
+  To check a packaged build, append `-- release/v0.4.2/win-unpacked/resources/app.asar`.
 - For live verification, choose a blank, safe area of a test window, preview it and start
   click monitoring. Send one new direct message from the configured test sender. Confirm
   one click and one count increment. Stop and repeat with another message to confirm inactivity.

@@ -1,8 +1,24 @@
 import { join } from 'node:path'
 import { BrowserWindow, screen } from 'electron'
+import koffi from 'koffi'
 import type { PopupPosition } from '../config.js'
 import { leftClick } from '../triggers/click.js'
-import { clickLayout } from './popup-position.js'
+import { clickLayout, previewBounds } from './popup-position.js'
+
+// Electron reports rounded window bounds in DIPs. Read the actual client
+// origin in physical pixels to avoid a second rounding error inside the window.
+const clientToScreen = process.platform === 'win32'
+	? koffi.load('user32.dll').func('int __stdcall ClientToScreen(uintptr_t hwnd, void *point)')
+	: undefined
+
+function clientOrigin(win: BrowserWindow) {
+	if (!clientToScreen) return screen.dipToScreenPoint(win.getContentBounds())
+	const point = Buffer.alloc(8)
+	if (!clientToScreen(win.getNativeWindowHandle().readBigUInt64LE(), point)) {
+		throw new Error('Windows could not locate the preview window.')
+	}
+	return { x: point.readInt32LE(0), y: point.readInt32LE(4) }
+}
 
 export function resolveClick(position?: PopupPosition) {
 	const { display, x, y } = clickLayout(screen.getAllDisplays(), position)
@@ -31,31 +47,34 @@ export class ClickPreview {
 	async show(directory: string, position?: PopupPosition) {
 		this.hide()
 		const { display, point } = resolveClick(position)
-		const dip = screen.screenToDipPoint(point)
-		const { bounds } = display
-		const size = 80
-		const x = Math.max(bounds.x, Math.min(dip.x - size / 2, bounds.x + bounds.width - size))
-		const y = Math.max(bounds.y, Math.min(dip.y - size / 2, bounds.y + bounds.height - size))
+		const bounds = previewBounds(display.bounds, screen.screenToDipPoint(point))
 		const win = new BrowserWindow({
-			x, y, width: size, height: size, show: false, frame: false, transparent: true,
+			...bounds, show: false, frame: false, transparent: true,
 			focusable: false, skipTaskbar: true, resizable: false, hasShadow: false,
-			webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false }
+			webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false }
 		})
 		this.#window = win
 		win.setIgnoreMouseEvents(true)
 		win.setAlwaysOnTop(true, 'screen-saver')
 		try {
 			await win.loadFile(join(directory, 'click-preview.html'))
-			if (win.isDestroyed()) return
-			const corner = screen.dipToScreenPoint(win.getContentBounds())
+			if (win.isDestroyed()) throw new Error('Preview cancelled.')
+			const corner = clientOrigin(win)
 			const scale = display.scaleFactor
-			await win.webContents.insertCSS('#point {left:' + (point.x - corner.x + 0.5) / scale +
-				'px;top:' + (point.y - corner.y + 0.5) / scale + 'px}')
-			if (win.isDestroyed()) return
+			const x = (point.x - corner.x + 0.5) / scale
+			const y = (point.y - corner.y + 0.5) / scale
+			const { width, height } = win.getContentBounds()
+			if (x < 0 || y < 0 || x >= width || y >= height) {
+				throw new Error('The preview window missed the target. Check the selected screen.')
+			}
+			await win.webContents.insertCSS('#point {left:' + x + 'px;top:' + y + 'px}')
+			if (win.isDestroyed()) throw new Error('Preview cancelled.')
 			win.showInactive()
-			this.#timer = setTimeout(() => this.hide(), 2200)
+			win.moveTop()
+			if (!win.isVisible()) throw new Error('Windows could not show the crosshair.')
+			this.#timer = setTimeout(() => this.hide(), 5000)
 		} catch (error) {
-			this.hide()
+			if (this.#window === win) this.hide()
 			throw error
 		}
 	}

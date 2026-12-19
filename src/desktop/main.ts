@@ -339,11 +339,14 @@ ipcMain.handle('trigger:test', async (event, input: DesktopSettings) => {
 	if (event.sender !== controlWindow?.webContents || busy) throw new Error('Wait for the current action to finish.')
 	busy = true
 	try {
-		const selected = connection && !pairingOnly ? config.trigger : validateSettings(input).trigger
-		if (selected.type === 'click') {
-			await preview.show(htmlDirectory, selected.clickPosition)
+		const active = connection && !pairingOnly ? config.trigger : undefined
+		// A point preview needs only the selected display and physical coordinates.
+		if ((active?.type ?? input.triggerType) === 'click') {
+			const point = popupPositionSchema.parse(active ? active.clickPosition : input.clickPosition)
+			await preview.show(htmlDirectory, point)
 			return true
 		}
+		const selected = active ?? validateSettings(input).trigger
 		preview.hide()
 		if (!connection || pairingOnly) await preparePopup(selected)
 		popup.show(selected.popupDurationMs)
@@ -359,9 +362,9 @@ ipcMain.handle('popup:position', async (event, input: DesktopSettings, requested
 	if (!screen.getAllDisplays().some(d => d.id === position.displayId)) throw new Error('Select an available screen.')
 	busy = true
 	try {
-		const selected = connection && !pairingOnly ? config.trigger : validateSettings(input).trigger
-		if (selected.type === 'click') {
-			if (connection && !pairingOnly) throw new Error('Stop monitoring before moving the click position.')
+		const active = connection && !pairingOnly ? config.trigger : undefined
+		if ((active?.type ?? input.triggerType) === 'click') {
+			if (active) throw new Error('Stop monitoring before moving the click position.')
 			resolveClick(position)
 			const stored = app.isPackaged ? config : (await loadConfig(settingsPath)).config
 			await persist({ ...stored, trigger: { ...stored.trigger, clickPosition: position } })
@@ -369,6 +372,7 @@ ipcMain.handle('popup:position', async (event, input: DesktopSettings, requested
 			await preview.show(htmlDirectory, position)
 			return position
 		}
+		const selected = active ?? validateSettings(input).trigger
 		preview.hide()
 		if (!connection || pairingOnly) await preparePopup(selected)
 		const actual = popup.position(position)

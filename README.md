@@ -6,8 +6,8 @@ a 1,024-byte envelope image for three seconds. You can also print `MESSAGE DETEC
 
 ## Run the portable Windows app
 
-[Download v0.4.1 for Windows 10/11 x64](https://github.com/PandhareSuraj/WhatsApp-early-message-trigger/releases/download/v0.4.1/WhatsApp-Trigger-Portable.exe)
-or see the [release notes and checksum](https://github.com/PandhareSuraj/WhatsApp-early-message-trigger/releases/tag/v0.4.1).
+[Download v0.4.2 for Windows 10/11 x64](https://github.com/PandhareSuraj/WhatsApp-early-message-trigger/releases/download/v0.4.2/WhatsApp-Trigger-Portable.exe)
+or see the [release notes and checksum](https://github.com/PandhareSuraj/WhatsApp-early-message-trigger/releases/tag/v0.4.2).
 The portable EXE includes its runtime and alert image. No Node.js installation or PowerShell is required.
 
 1. Close earlier versions and open the new EXE. Scan the fresh QR using **WhatsApp → Linked
@@ -16,8 +16,8 @@ The portable EXE includes its runtime and alert image. No Node.js installation o
    Select **Text**, **Image** or **Left click**. For clicks, select a screen and use **Save & preview**.
 3. Choose **Start monitoring** or **Start click monitoring**. Keep the app open or minimized.
 
-Version 0.4.1 starts fresh on each PC, even when upgrading from v0.4.0. It leaves older
-profiles untouched. The next launch on the same PC and Windows user reuses the new profile. See [second-PC setup](SECOND-PC-SETUP.md) for details.
+Upgrading from v0.4.1 preserves the local profile. A new PC or an upgrade from v0.4.0
+or earlier needs its own QR scan and sender setup. See [second-PC setup](SECOND-PC-SETUP.md) for details.
 
 ## Status
 
@@ -122,8 +122,9 @@ Previews leave the detection count unchanged.
 2. Select the screen. Enter X from the left and Y from the top in physical pixels, or click the
    map to choose a point. The top-left pixel is (0, 0). A 1920 × 1080 screen accepts X from
    0 to 1919 and Y from 0 to 1079. The full screen includes the taskbar.
-3. Choose **Save & preview** to save the point and show a crosshair. **Preview point** also
-   displays a crosshair. Neither preview moves the mouse or sends a click.
+3. Choose **Preview point** to show a green crosshair with a yellow center for five seconds.
+   **Save & preview** also saves the coordinates. Both work before you enter a sender.
+   Neither preview moves your pointer or sends a click.
 4. Put a harmless test window under that point, move the panel out of the way, then choose
    **Start click monitoring**. Wait for **Open**. Each new verified direct message moves
    the pointer and sends one left click. The pointer stays at that position.

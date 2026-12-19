@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { popupPositionSchema } from '../src/config.js'
-import { describeDisplay, popupLayout, type PopupDisplay } from '../src/desktop/popup-position.js'
+import { describeDisplay, popupLayout, previewBounds, type PopupDisplay } from '../src/desktop/popup-position.js'
 
 const primary: PopupDisplay = {
 	id: 1, label: 'Primary', scaleFactor: 1.25,
@@ -13,6 +13,27 @@ const secondary: PopupDisplay = {
 	workArea: { x: -1560, y: -45, width: 1560, height: 870 }
 }
 const displays = [secondary, primary]
+
+describe('Click preview placement', () => {
+	it('keeps the 614,493 target inside an integer window on a 1920 × 1080 screen at 125%', () => {
+		const dip = { x: 614 / 1.25, y: 493 / 1.25 }
+		const rect = previewBounds(primary.bounds, dip)
+		expect(rect).toEqual({ x: 443, y: 346, width: 96, height: 96 })
+	})
+	it.each([1, 1.25, 1.5, 1.75, 2])('keeps edges and negative desktop coordinates visible at scale %s', scale => {
+		for (const { bounds } of displays) {
+			for (const [x, y] of [[0, 0], [614, 493], [bounds.width * scale - 1, bounds.height * scale - 1]] as const) {
+				const dip = { x: bounds.x + x / scale, y: bounds.y + y / scale }
+				const rect = previewBounds(bounds, dip)
+				expect(Object.values(rect).every(Number.isInteger)).toBe(true)
+				expect(rect.x <= dip.x && dip.x < rect.x + rect.width).toBe(true)
+				expect(rect.y <= dip.y && dip.y < rect.y + rect.height).toBe(true)
+				expect(rect.x >= bounds.x && rect.x + rect.width <= bounds.x + bounds.width).toBe(true)
+				expect(rect.y >= bounds.y && rect.y + rect.height <= bounds.y + bounds.height).toBe(true)
+			}
+		}
+	})
+})
 
 describe('Windows popup placement', () => {
 	it('defaults to center on the primary work area', () => {

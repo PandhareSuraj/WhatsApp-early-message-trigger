@@ -3,6 +3,14 @@
 All notable project changes will be documented here. No performance result is recorded unless
 it was produced by a real run and retained with its measurement metadata.
 
+## [Windows app 0.4.2](https://github.com/PandhareSuraj/WhatsApp-early-message-trigger/releases/tag/v0.4.2)
+
+- Fixed invisible click previews on fractionally scaled Windows screens. Window coordinates
+  are now integers and the marker uses the physical origin of the preview window.
+- Both preview buttons show a high-contrast crosshair for five seconds. They work without a
+  sender number and never send mouse input. The app reports a misplaced window as an error.
+- Added placement, control panel and Windows pixel tests. The v0.4.1 profile stays in place.
+
 ## [Windows app 0.4.1](https://github.com/PandhareSuraj/WhatsApp-early-message-trigger/releases/tag/v0.4.1)
 
 - Portable settings and WhatsApp credentials now use encrypted local storage bound to both
